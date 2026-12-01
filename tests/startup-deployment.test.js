@@ -1,7 +1,6 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {spawnSync} = require('node:child_process');
@@ -21,15 +20,17 @@ else:
 `;
 function invoke(value){const r=spawnSync(python,['-c',bridge,script],{input:JSON.stringify(value),encoding:'utf8',timeout:15000});assert.ifError(r.error);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);}
 const groups=invoke({groups:true});
-for(const [group,file] of Object.entries({auth:'server/auth-service.js',server:'server/server.js',index:'index.html',client:'js/auth.js'})){
+for(const [group,patches] of Object.entries(groups)){
   test('reviewed startup '+group+' patch preserves unrelated code and rejects changed baselines',()=>{
-    const current=canonical(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8'));let baseline=current;
-    for(const [old,replacement] of groups[group]){assert.equal(baseline.split(replacement).length,2);baseline=baseline.replace(replacement,old);}
+    // This historical installer is frozen. Build its input from the approved anchors.
+    const fixture=index=>`\n// synthetic surrounding source ${index}\n`;
+    const source=column=>canonical(patches.map((pair,index)=>fixture(index)+pair[column]).join('')+fixture(patches.length));
+    const baseline=source(0),current=source(1);
     const apply=(text,expected=sha(text))=>invoke({text,sha:expected,group});
     assert.deepEqual(apply(baseline),{ok:true,text:current});
     assert.deepEqual(apply(baseline.replace(/\n/g,'\r\n')+'  ',sha(baseline)),{ok:true,text:current});
     assert.equal(apply(baseline,sha(current)).ok,false);assert.equal(apply(current).ok,false);
-    for(const [old,replacement] of groups[group]){
+    for(const [old,replacement] of patches){
       assert.equal(apply(baseline.replace(old,'/*missing*/')).ok,false);
       assert.equal(apply(baseline+'\n'+old+'\n// duplicate anchor fixture\n').ok,false);
       assert.equal(apply(baseline.replace(old,replacement)).ok,false);

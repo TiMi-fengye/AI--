@@ -55,6 +55,10 @@ function collectFiles() {
   }
   // Explicit public directories only. Never recurse into server/, server/data,
   // node_modules, .git, local configurations, archives, or logs.
+  for (const name of ["hr-development", "hr-development-schema", "hr-recruitment", "hr-training"]) {
+    const file = `server/${name}.js`;
+    if (fs.existsSync(safeFile(file))) found.push(file);
+  }
   // Frozen public code for the already-issued historical diagnostic, never data.
   if (fs.existsSync(safeFile("tests/fixtures/mysql-store-20261123.js"))) found.push("tests/fixtures/mysql-store-20261123.js");
   walk("js", file => file.endsWith(".js"));

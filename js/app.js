@@ -8,6 +8,8 @@ const App = {
     { page: "profile", icon: "👤", label: "我的资料" },
     { page: "dashboard", icon: "📊", label: "数据看板" },
     { page: "employees", icon: "👤", label: "人力资源" },
+    { page: "recruitment", icon: "📋", label: "招聘管理" },
+    { page: "training", icon: "📚", label: "培训管理" },
     { page: "attendance", icon: "⏰", label: "考勤管理" },
     { page: "performance", icon: "📊", label: "绩效管理" },
     { page: "cost", icon: "💰", label: "费用结算" },
@@ -114,6 +116,7 @@ const App = {
       }
     }
     this._renderSidebar();
+    if (typeof HRDevelopment !== 'undefined') this._loadHRFeatures(current);
     this._clock();
     this.navigate(Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile'), { organizationLoaded: results[1] });
     // 登录后更新界面
@@ -336,6 +339,17 @@ const App = {
     );
   },
 
+  async _loadHRFeatures(current) {
+    try {
+      const response = await fetch('/api/hr/features', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok || !current()) return;
+      const result = await response.json();
+      if (!current()) return;
+      Auth.hrFeatures = { recruitment: result.features?.recruitment === true, training: result.features?.training === true };
+      if (Auth.hrFeatures.recruitment || Auth.hrFeatures.training) this._renderSidebar();
+    } catch (_) { /* Optional menus must not prevent core application startup. */ }
+  },
+
   /** 页面导航 */
     navigate(page, options) {
     if (!Auth.canAccessPage(page)) { App.toast('没有权限访问此页面', 'error'); return; }
@@ -350,6 +364,8 @@ const App = {
     const titles = {
       dashboard: '📊 数据看板',
       employees: '👤 人力资源',
+      recruitment: '📋 招聘管理',
+      training: '📚 培训管理',
       attendance: '⏰ 考勤管理',
       profile: '👤 我的资料',
       leave: '📋 请假申请',
@@ -367,6 +383,8 @@ const App = {
     const container = document.getElementById('pageContent');
     container.classList.remove('employees-page');
     switch (page) {
+      case 'recruitment':
+      case 'training': HRDevelopment.render(container, page); break;
       case 'profile': SelfProfile.render(container); break;
       case 'hours': MyHours.render(container); break;
       case 'leave': Leave.render(container); break;

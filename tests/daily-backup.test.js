@@ -286,6 +286,28 @@ test('relational backup metadata is strict while earlier completed legacy backup
  print('ok')`),'ok');
 });
 
+test('additive recruitment and training backup inventory accepts complete installations and keeps old archives verifiable',()=>{
+  assert.equal(run(`from unittest.mock import patch
+core=m.RELATIONAL_TABLES
+extended=core|m.DEVELOPMENT_TABLES
+for names in (core,extended,extended|{'system_snapshots'}):
+ layout={'model':'relational','schemaVersion':1,'tables':sorted(names)}
+ assert m.validate_storage_layout(layout)==layout
+rejected(lambda:m.validate_storage_layout({'model':'relational','schemaVersion':1,'tables':sorted(extended-{'hr_training_audit'})}))
+def check(module):
+ def metadata(args,**kwargs):
+  query=args[-1]
+  if 'information_schema.tables' in query:return '\\n'.join(sorted(extended)).encode()
+  if 'hr_schema_meta' in query:return b'1\\t1\\t1\\n'
+  if 'hr_auth_meta' in query:return b'organization\\t1\\nusers\\t1\\n'
+  assert 'hr_development_meta' in query
+  return module
+ with patch.object(m,'run',metadata):return m.database_layout({'database':'synthetic_hr'})
+assert set(check(b'1\\t1\\n')['tables'])==extended
+rejected(lambda:check(b'1\\t2\\n'))
+print('ok')`),'ok');
+});
+
 test('relational SQL changes in accounts or approval rows trigger retry and all verified artifacts retain the storage inventory',()=>{
   assert.equal(run(onlineSetup+`with tempfile.TemporaryDirectory(prefix='relational-window-',dir=FIXTURES) as directory:
  root=pathlib.Path(directory);ctx,config,backups=online_fixture(root,True)

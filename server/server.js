@@ -1,7 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { createAuthService, staticFile, sendJson, writeAtomic, acceptsGzip } = require("./auth-service");
+const { createAuthService, staticFile, readJson, sendJson, writeAtomic, acceptsGzip } = require("./auth-service");
 const crypto = require("node:crypto");
 const zlib = require("node:zlib");
 const gzipStatic = require("node:util").promisify(zlib.gzip);
@@ -38,6 +38,7 @@ let MYSQL_STORE = null;
 let MYSQL_AUTH_STORE = null;
 let storageInitialization = null;
 let MYSQL_SETTINGS = null;
+let hrDevelopment = null;
 let FEISHU_TOKEN = { value: "", expiresAt: 0 };
 
 function saveConfig() {
@@ -84,6 +85,12 @@ async function initMySQL() {
     // Schema creation/import is a separate, backed-up migration, never startup.
     await MYSQL_STORE.verifyInitialized();
     await MYSQL_AUTH_STORE.verifyInitialized();
+    const hrModule = require("./hr-development");
+    const hrFeatures = hrModule.settings(CONFIG.hrDevelopment);
+    if (hrFeatures.recruitment || hrFeatures.training) await require("./hr-development-schema").verifyDevelopmentSchema(MYSQL_STORE);
+    hrDevelopment = hrModule.createHRDevelopment({ auth, enabled: hrFeatures, readJson, sendJson,
+      getStore: async () => MYSQL_STORE, getIdentityStore: async () => MYSQL_AUTH_STORE
+    });
   })();
   return storageInitialization;
 }
@@ -267,12 +274,14 @@ const aiService = createAIService({ auth, provider: aiProvider, readBundle: asyn
 } });
 
 async function handleRequest(req, res) {
-  let url;
-  try { url = new URL(req.url, "http://localhost").pathname; } catch { sendJson(res, 400, { ok: false, message: "请求地址无效" }); return; }
+  let requestUrl;
+  try { requestUrl = new URL(req.url, "http://localhost"); } catch { sendJson(res, 400, { ok: false, message: "请求地址无效" }); return; }
+  let url = requestUrl.pathname;
   if (url === "/") url = "/index.html";
   if (url.startsWith("/api/") && !["GET", "HEAD"].includes(req.method) && isMigrationReadOnly()) { sendJson(res, 503, { ok: false, message: "数据库迁移校验中，系统暂为只读，请稍后重试" }); return; }
   if (await auth.handle(req, res, url)) return;
   if (await aiService.handle(req, res, url)) return;
+  if (hrDevelopment && await hrDevelopment.handle(req, res, url, requestUrl.searchParams)) return;
   if (url.startsWith("/api/wechat/") || /^\/api\/feishu\/(?:login-config|auth-url|auth-code|callback)$/.test(url)) {
     sendJson(res, 410, { ok: false, enabled: false, message: "第三方登录已停用，请使用手机号登录" }); return;
   }

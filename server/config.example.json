@@ -16,6 +16,10 @@
     "user": "hrsystem",
     "password": ""
   },
+  "hrDevelopment": {
+    "recruitment": false,
+    "training": false
+  },
   "ai": {
     "enabled": false,
     "endpoint": "https://api.deepseek.com/chat/completions",

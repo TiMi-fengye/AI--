@@ -259,11 +259,12 @@ const Store = {
     try { this.importSnapshot(snapshot); this.set('initialized', true); }
     finally { this._serverHydrating = false; }
   },
-  async restoreFromServer() {
+  async restoreFromServer(expectedWriteVersion) {
     const sequence = ++this._snapshotLoadSequence;
     const epoch = this._sessionEpoch;
     const identity = this._organizationIdentity();
-    const current = () => epoch === this._sessionEpoch && sequence === this._snapshotLoadSequence && identity === this._organizationIdentity();
+    const current = () => epoch === this._sessionEpoch && sequence === this._snapshotLoadSequence && identity === this._organizationIdentity() &&
+      (expectedWriteVersion === undefined || this._writeVersion === expectedWriteVersion);
     const response = await fetch('/api/data/snapshot.json', { cache: 'no-store', credentials: 'same-origin' });
     if (!current()) return false;
     const payload = await response.json();

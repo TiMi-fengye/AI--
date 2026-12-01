@@ -3,6 +3,7 @@ const Auth = {
   _user: null,
   _users: {},
   _sessionSequence: 0,
+  hrFeatures: {},
   setupRequired: false,
   smsVerificationRequired: false,
   smsConfigured: false,
@@ -27,6 +28,7 @@ const Auth = {
     const [session, status] = await Promise.all([this.request('session'), this.request('status')]);
     if (sequence !== this._sessionSequence) return null;
     this._user = session.user || null;
+    this.hrFeatures = {};
     this.setupRequired = status.setupRequired === true;
     this.smsVerificationRequired = status.smsVerificationRequired === true;
     this.smsConfigured = status.smsConfigured === true;
@@ -39,6 +41,7 @@ const Auth = {
       const data = await this.request(path, { method: 'POST', body: JSON.stringify(body) });
       if (sequence !== this._sessionSequence) return { success: false, message: '登录状态已变化，请重试' };
       this._user = data.user;
+      this.hrFeatures = {};
       this._users = {};
       return { success: true, user: data.user, message: '操作成功' };
     } catch (error) { return { success: false, message: error.message }; }
@@ -88,6 +91,7 @@ const Auth = {
   },
   canAccessPage(page) {
     if (!this._user) return false;
+    if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;
     if (this.isAdmin()) return true;
     if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);
     if (this.isRegionalManager()) return ['profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);

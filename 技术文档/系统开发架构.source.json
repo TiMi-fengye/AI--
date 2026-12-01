@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-01",
   "systemName": "人力资源管理系统",
   "organization": "华北一部 · 酒仙桥",
   "subtitle": "开发架构、技术栈与部署说明",
-  "businessBaseline": "2026-11-25固定fa9cf24a已返回MYSQL_RELATIONAL_OK，24张MySQL业务/账号/组织关系表完成迁移，公开状态为mysql/relational/readOnly=false；重复编号以独立内部行键保留原字段、顺序和子关联。固定2c06df9d已返回AI_REPORTING_OK，授权事实查询、月季年报与管理员配置入口已发布。随后固定配置工具f8000700返回DEEPSEEK_CONFIGURATION_OK，DeepSeek deepseek-flash已配置，固定无业务资料的32-token上限真实连接测试及私有配置加载核对通过。迁移与配置前后完整备份均通过，root源码保护、hrsystem账户、旧源及每日02:00 Asia/Shanghai任务保持；配置已重启服务需重新登录。实际业务查询、报表内容与实号界面尚未验收；真实短信、GitHub强制保护、异地备份与生产恢复演练仍分别待配置或验收。 同日DOCX简历读取修复f2c966fb已通过CI并返回RESUME_TEXT_OK，两份人员脚本及同一HTML已安装；公开摘要核对一致，服务未重启，源码保护、每日任务、MySQL与DeepSeek配置保持。仅以合成附件验证解析，实际用户DOCX请保留表单内容后刷新并重选。",
+  "businessBaseline": "2026-11-25固定fa9cf24a已返回MYSQL_RELATIONAL_OK，24张MySQL业务/账号/组织关系表完成迁移，公开状态为mysql/relational/readOnly=false；重复编号以独立内部行键保留原字段、顺序和子关联。固定2c06df9d已返回AI_REPORTING_OK，授权事实查询、月季年报与管理员配置入口已发布。随后固定配置工具f8000700返回DEEPSEEK_CONFIGURATION_OK，DeepSeek deepseek-flash已配置，固定无业务资料的32-token上限真实连接测试及私有配置加载核对通过。迁移与配置前后完整备份均通过，root源码保护、hrsystem账户、旧源及每日02:00 Asia/Shanghai任务保持；配置已重启服务需重新登录。实际业务查询、报表内容与实号界面尚未验收；真实短信、GitHub强制保护、异地备份与生产恢复演练仍分别待配置或验收。 同日DOCX简历读取修复f2c966fb已通过CI并返回RESUME_TEXT_OK，两份人员脚本及同一HTML已安装；公开摘要核对一致，服务未重启，源码保护、每日任务、MySQL与DeepSeek配置保持。仅以合成附件验证解析，实际用户DOCX请保留表单内容后刷新并重选。 2026-12-01招聘和培训一期新增内部用人审批、面试录用、到岗转档及岗前培训，默认关闭，支持试点；专用MySQL增量表与备份兼容发布待生产验收。",
   "introduction": "面向人员与运营团队的轻量级管理系统。围绕人员档案，连接组织、考勤、加班、请假、调休小时数与费用管理，并在服务端按管理员、楼长和普通人员限制数据范围。",
   "architecture": [
     {
@@ -312,6 +312,28 @@
       ],
       "description": "修复ReadableStream误用及ZIP本地头扫描导致标准DOCX读取失败，正文最大4MiB、中央目录边界/长度/CRC校验，XML仅提取文本。共享TXT/DOCX读取避免详情上传按文本读取二进制；关闭/替换表单、换文件、退出登录和手动编辑后丢弃迟到读取及AI响应。管理员简介沿用同源/api/ai/chat和现有服务端配置。新固定清单单独钉住两份JS与HTML；发布先完整备份校验、保存静态回滚材料、核对公开基线/进程/任务/权限，再原子替换及静态验证，不重启或写配置/SQL，失败只恢复静态代码。",
       "scope": "2026-11-25固定f2c966fb已通过CI45635209971并返回RESUME_TEXT_OK，公开脚本摘要一致；前端相关30项全通过，Linux503项491通过12条件跳过、实际root81项全通过，保持服务PID与配置"
+    },
+    {
+      "name": "招聘管理",
+      "files": [
+        "js/hr-development.js",
+        "server/hr-development.js",
+        "server/hr-recruitment.js"
+      ],
+      "description": "楼栋用人需求与人事审批、候选材料、面试录用、到岗转档、状态审计与招聘汇总。",
+      "scope": "管理员人事职责，楼长授权楼栋和指派面试，区域经理只查授权区域已审需求。招聘使用HTTPS。"
+    },
+    {
+      "name": "培训管理",
+      "files": [
+        "js/hr-development.js",
+        "server/hr-training.js",
+        "server/hr-development-schema.js",
+        "deploy/apply-hr-development.py",
+        "deploy/daily-backup.py"
+      ],
+      "description": "课程班次、冻结名单、个人待办、学时和结案更正。与到岗事务联动，使用独立增量表以及兼容备份。",
+      "scope": "管理员配置结案，楼长登记负责人员，本人只看个人培训。两模块默认关闭，可限定试点楼栋。"
     }
   ],
   "roles": [
@@ -985,6 +1007,10 @@
     {
       "path": "tests/resume-text-deployment.test.js",
       "description": "临时目录中的固定静态清单、备份/权限/进程保护、原子替换及失败回滚测试"
+    },
+    {
+      "path": "技术文档/15-招聘与培训管理.md",
+      "description": "操作、角色权限、入职联动、试点配置、备份和增量迁移验证"
     }
   ]
 }

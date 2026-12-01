@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "server/server.js": {
+      "beforeSha256": "dbf413f1c31a376eafebbb62d06ab260f6e4be4069924aba162d5a4de3888c2f",
+      "afterSha256": "b7f89b66ecbe104939b6213baeea2f2d60a07e338eafd4996b77515c4f31c092",
+      "patches": [
+        {
+          "old": "const http = require(\"http\");\nconst fs = require(\"fs\");\nconst path = require(\"path\");\nconst { createAuthService, staticFile, sendJson, writeAtomic, acceptsGzip } = require(\"./auth-service\");\nconst crypto = require(\"node:crypto\");\nconst zlib = require(\"node:zlib\");\nconst gzipStatic = require(\"node:util\").promisify(zlib.gzip);\n",
+          "new": "const http = require(\"http\");\nconst fs = require(\"fs\");\nconst path = require(\"path\");\nconst { createAuthService, staticFile, readJson, sendJson, writeAtomic, acceptsGzip } = require(\"./auth-service\");\nconst crypto = require(\"node:crypto\");\nconst zlib = require(\"node:zlib\");\nconst gzipStatic = require(\"node:util\").promisify(zlib.gzip);\n"
+        },
+        {
+          "old": "let MYSQL_AUTH_STORE = null;\nlet storageInitialization = null;\nlet MYSQL_SETTINGS = null;\nlet FEISHU_TOKEN = { value: \"\", expiresAt: 0 };\n\nfunction saveConfig() {\n",
+          "new": "let MYSQL_AUTH_STORE = null;\nlet storageInitialization = null;\nlet MYSQL_SETTINGS = null;\nlet hrDevelopment = null;\nlet FEISHU_TOKEN = { value: \"\", expiresAt: 0 };\n\nfunction saveConfig() {\n"
+        },
+        {
+          "old": "    // Schema creation/import is a separate, backed-up migration, never startup.\n    await MYSQL_STORE.verifyInitialized();\n    await MYSQL_AUTH_STORE.verifyInitialized();\n  })();\n  return storageInitialization;\n}\n",
+          "new": "    // Schema creation/import is a separate, backed-up migration, never startup.\n    await MYSQL_STORE.verifyInitialized();\n    await MYSQL_AUTH_STORE.verifyInitialized();\n    const hrModule = require(\"./hr-development\");\n    const hrFeatures = hrModule.settings(CONFIG.hrDevelopment);\n    if (hrFeatures.recruitment || hrFeatures.training) await require(\"./hr-development-schema\").verifyDevelopmentSchema(MYSQL_STORE);\n    hrDevelopment = hrModule.createHRDevelopment({ auth, enabled: hrFeatures, readJson, sendJson,\n      getStore: async () => MYSQL_STORE, getIdentityStore: async () => MYSQL_AUTH_STORE\n    });\n  })();\n  return storageInitialization;\n}\n"
+        },
+        {
+          "old": "} });\n\nasync function handleRequest(req, res) {\n  let url;\n  try { url = new URL(req.url, \"http://localhost\").pathname; } catch { sendJson(res, 400, { ok: false, message: \"请求地址无效\" }); return; }\n  if (url === \"/\") url = \"/index.html\";\n  if (url.startsWith(\"/api/\") && ![\"GET\", \"HEAD\"].includes(req.method) && isMigrationReadOnly()) { sendJson(res, 503, { ok: false, message: \"数据库迁移校验中，系统暂为只读，请稍后重试\" }); return; }\n  if (await auth.handle(req, res, url)) return;\n  if (await aiService.handle(req, res, url)) return;\n  if (url.startsWith(\"/api/wechat/\") || /^\\/api\\/feishu\\/(?:login-config|auth-url|auth-code|callback)$/.test(url)) {\n    sendJson(res, 410, { ok: false, enabled: false, message: \"第三方登录已停用，请使用手机号登录\" }); return;\n  }\n",
+          "new": "} });\n\nasync function handleRequest(req, res) {\n  let requestUrl;\n  try { requestUrl = new URL(req.url, \"http://localhost\"); } catch { sendJson(res, 400, { ok: false, message: \"请求地址无效\" }); return; }\n  let url = requestUrl.pathname;\n  if (url === \"/\") url = \"/index.html\";\n  if (url.startsWith(\"/api/\") && ![\"GET\", \"HEAD\"].includes(req.method) && isMigrationReadOnly()) { sendJson(res, 503, { ok: false, message: \"数据库迁移校验中，系统暂为只读，请稍后重试\" }); return; }\n  if (await auth.handle(req, res, url)) return;\n  if (await aiService.handle(req, res, url)) return;\n  if (hrDevelopment && await hrDevelopment.handle(req, res, url, requestUrl.searchParams)) return;\n  if (url.startsWith(\"/api/wechat/\") || /^\\/api\\/feishu\\/(?:login-config|auth-url|auth-code|callback)$/.test(url)) {\n    sendJson(res, 410, { ok: false, enabled: false, message: \"第三方登录已停用，请使用手机号登录\" }); return;\n  }\n"
+        }
+      ]
+    },
+    "js/app.js": {
+      "beforeSha256": "2b89879e7adb648e9ef48b237f0dc4708b0d6f6da436216192fcd2b5fb63ce46",
+      "afterSha256": "28aa2fe6375a7acd9eff9161aba5bfa488fba52d14986f4d792a6cdb7d8829cf",
+      "patches": [
+        {
+          "old": "    { page: \"profile\", icon: \"👤\", label: \"我的资料\" },\n    { page: \"dashboard\", icon: \"📊\", label: \"数据看板\" },\n    { page: \"employees\", icon: \"👤\", label: \"人力资源\" },\n    { page: \"attendance\", icon: \"⏰\", label: \"考勤管理\" },\n    { page: \"performance\", icon: \"📊\", label: \"绩效管理\" },\n    { page: \"cost\", icon: \"💰\", label: \"费用结算\" },\n",
+          "new": "    { page: \"profile\", icon: \"👤\", label: \"我的资料\" },\n    { page: \"dashboard\", icon: \"📊\", label: \"数据看板\" },\n    { page: \"employees\", icon: \"👤\", label: \"人力资源\" },\n    { page: \"recruitment\", icon: \"📋\", label: \"招聘管理\" },\n    { page: \"training\", icon: \"📚\", label: \"培训管理\" },\n    { page: \"attendance\", icon: \"⏰\", label: \"考勤管理\" },\n    { page: \"performance\", icon: \"📊\", label: \"绩效管理\" },\n    { page: \"cost\", icon: \"💰\", label: \"费用结算\" },\n"
+        },
+        {
+          "old": "      }\n    }\n    this._renderSidebar();\n    this._clock();\n    this.navigate(Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile'), { organizationLoaded: results[1] });\n    // 登录后更新界面\n",
+          "new": "      }\n    }\n    this._renderSidebar();\n    if (typeof HRDevelopment !== 'undefined') this._loadHRFeatures(current);\n    this._clock();\n    this.navigate(Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile'), { organizationLoaded: results[1] });\n    // 登录后更新界面\n"
+        },
+        {
+          "old": "    );\n  },\n\n  /** 页面导航 */\n    navigate(page, options) {\n    if (!Auth.canAccessPage(page)) { App.toast('没有权限访问此页面', 'error'); return; }\n",
+          "new": "    );\n  },\n\n  async _loadHRFeatures(current) {\n    try {\n      const response = await fetch('/api/hr/features', { credentials: 'same-origin', cache: 'no-store' });\n      if (!response.ok || !current()) return;\n      const result = await response.json();\n      if (!current()) return;\n      Auth.hrFeatures = { recruitment: result.features?.recruitment === true, training: result.features?.training === true };\n      if (Auth.hrFeatures.recruitment || Auth.hrFeatures.training) this._renderSidebar();\n    } catch (_) { /* Optional menus must not prevent core application startup. */ }\n  },\n\n  /** 页面导航 */\n    navigate(page, options) {\n    if (!Auth.canAccessPage(page)) { App.toast('没有权限访问此页面', 'error'); return; }\n"
+        },
+        {
+          "old": "    const titles = {\n      dashboard: '📊 数据看板',\n      employees: '👤 人力资源',\n      attendance: '⏰ 考勤管理',\n      profile: '👤 我的资料',\n      leave: '📋 请假申请',\n",
+          "new": "    const titles = {\n      dashboard: '📊 数据看板',\n      employees: '👤 人力资源',\n      recruitment: '📋 招聘管理',\n      training: '📚 培训管理',\n      attendance: '⏰ 考勤管理',\n      profile: '👤 我的资料',\n      leave: '📋 请假申请',\n"
+        },
+        {
+          "old": "    const container = document.getElementById('pageContent');\n    container.classList.remove('employees-page');\n    switch (page) {\n      case 'profile': SelfProfile.render(container); break;\n      case 'hours': MyHours.render(container); break;\n      case 'leave': Leave.render(container); break;\n",
+          "new": "    const container = document.getElementById('pageContent');\n    container.classList.remove('employees-page');\n    switch (page) {\n      case 'recruitment':\n      case 'training': HRDevelopment.render(container, page); break;\n      case 'profile': SelfProfile.render(container); break;\n      case 'hours': MyHours.render(container); break;\n      case 'leave': Leave.render(container); break;\n"
+        }
+      ]
+    },
+    "js/auth.js": {
+      "beforeSha256": "af5ad6f860f684853ed44f7a5fcce9e1c2785abfcdb990611aac9336dd4753c9",
+      "afterSha256": "925240cf1eb5519fc9ef395ee0a31a60d32fb41769a360d86c2f41b5aef09dcd",
+      "patches": [
+        {
+          "old": "  _user: null,\n  _users: {},\n  _sessionSequence: 0,\n  setupRequired: false,\n\n  async request(path, options = {}) {\n    const response = await fetch('/api/auth/' + path, {\n",
+          "new": "  _user: null,\n  _users: {},\n  _sessionSequence: 0,\n  hrFeatures: {},\n  setupRequired: false,\n  smsVerificationRequired: false,\n  smsConfigured: false,\n\n  async request(path, options = {}) {\n    const response = await fetch('/api/auth/' + path, {\n"
+        },
+        {
+          "old": "      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }\n    });\n    const data = await response.json();\n    if (!response.ok || data.ok === false) throw new Error(data.message || '请求失败，请重试');\n    return data;\n  },\n  async init() {\n",
+          "new": "      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }\n    });\n    const data = await response.json();\n    if (!response.ok || data.ok === false) {\n      const error = new Error(data.message || '请求失败，请重试');\n      error.status = response.status;\n      const retryAfter = Number(data.retryAfter || (response.headers && response.headers.get('Retry-After')));\n      if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfter = retryAfter;\n      throw error;\n    }\n    return data;\n  },\n  async init() {\n"
+        },
+        {
+          "old": "    const [session, status] = await Promise.all([this.request('session'), this.request('status')]);\n    if (sequence !== this._sessionSequence) return null;\n    this._user = session.user || null;\n    this.setupRequired = status.setupRequired === true;\n    sessionStorage.removeItem('personnel_auth_session');\n    return { setupRequired: this.setupRequired, setupAllowed: status.setupAllowed === true, user: this._user };\n  },\n  async _authenticate(path, body) {\n    const sequence = ++this._sessionSequence;\n",
+          "new": "    const [session, status] = await Promise.all([this.request('session'), this.request('status')]);\n    if (sequence !== this._sessionSequence) return null;\n    this._user = session.user || null;\n    this.hrFeatures = {};\n    this.setupRequired = status.setupRequired === true;\n    this.smsVerificationRequired = status.smsVerificationRequired === true;\n    this.smsConfigured = status.smsConfigured === true;\n    sessionStorage.removeItem('personnel_auth_session');\n    return { setupRequired: this.setupRequired, setupAllowed: status.setupAllowed === true, smsVerificationRequired: this.smsVerificationRequired, smsConfigured: this.smsConfigured, user: this._user };\n  },\n  async _authenticate(path, body) {\n    const sequence = ++this._sessionSequence;\n"
+        },
+        {
+          "old": "      const data = await this.request(path, { method: 'POST', body: JSON.stringify(body) });\n      if (sequence !== this._sessionSequence) return { success: false, message: '登录状态已变化，请重试' };\n      this._user = data.user;\n      this._users = {};\n      return { success: true, user: data.user, message: '操作成功' };\n    } catch (error) { return { success: false, message: error.message }; }\n  },\n  login(username, password) { return this._authenticate('login', { username, password }); },\n  register(phone, password, employee) { return this._authenticate('register', { phone, password, employee }); },\n  setupAdmin(password) { return this._authenticate('setup', { password }); },\n  isLoggedIn() { return !!this._user; },\n  currentUser() { return this._user; },\n",
+          "new": "      const data = await this.request(path, { method: 'POST', body: JSON.stringify(body) });\n      if (sequence !== this._sessionSequence) return { success: false, message: '登录状态已变化，请重试' };\n      this._user = data.user;\n      this.hrFeatures = {};\n      this._users = {};\n      return { success: true, user: data.user, message: '操作成功' };\n    } catch (error) { return { success: false, message: error.message }; }\n  },\n  _smsPayload(verification) {\n    if (!verification) return {};\n    return { smsCode: verification.smsCode, smsChallengeId: verification.smsChallengeId };\n  },\n  sendSmsCode(phone, purpose) { return this.request('sms-code', { method: 'POST', body: JSON.stringify({ phone, purpose }) }); },\n  login(username, password, verification) { return this._authenticate('login', { username, password, ...this._smsPayload(verification) }); },\n  register(phone, password, employee, verification) { return this._authenticate('register', { phone, password, employee, ...this._smsPayload(verification) }); },\n  setupAdmin(password) { return this._authenticate('setup', { password }); },\n  isLoggedIn() { return !!this._user; },\n  currentUser() { return this._user; },\n"
+        },
+        {
+          "old": "  },\n  canAccessPage(page) {\n    if (!this._user) return false;\n    if (this.isAdmin()) return true;\n    if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);\n    if (this.isRegionalManager()) return ['profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);\n",
+          "new": "  },\n  canAccessPage(page) {\n    if (!this._user) return false;\n    if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;\n    if (this.isAdmin()) return true;\n    if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);\n    if (this.isRegionalManager()) return ['profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);\n"
+        }
+      ]
+    },
+    "js/store.js": {
+      "beforeSha256": "dd7d59f01bcb05c2bc5a5abde6d0521b66ffa05b531283a1c9c333e5fb43d2f0",
+      "afterSha256": "4a131cc48ffff74d072bc34527aacc1e9cdb0f71186c601b2b09e8f37141a891",
+      "patches": [
+        {
+          "old": "    try { this.importSnapshot(snapshot); this.set('initialized', true); }\n    finally { this._serverHydrating = false; }\n  },\n  async restoreFromServer() {\n    const sequence = ++this._snapshotLoadSequence;\n    const epoch = this._sessionEpoch;\n    const identity = this._organizationIdentity();\n    const current = () => epoch === this._sessionEpoch && sequence === this._snapshotLoadSequence && identity === this._organizationIdentity();\n    const response = await fetch('/api/data/snapshot.json', { cache: 'no-store', credentials: 'same-origin' });\n    if (!current()) return false;\n    const payload = await response.json();\n",
+          "new": "    try { this.importSnapshot(snapshot); this.set('initialized', true); }\n    finally { this._serverHydrating = false; }\n  },\n  async restoreFromServer(expectedWriteVersion) {\n    const sequence = ++this._snapshotLoadSequence;\n    const epoch = this._sessionEpoch;\n    const identity = this._organizationIdentity();\n    const current = () => epoch === this._sessionEpoch && sequence === this._snapshotLoadSequence && identity === this._organizationIdentity() &&\n      (expectedWriteVersion === undefined || this._writeVersion === expectedWriteVersion);\n    const response = await fetch('/api/data/snapshot.json', { cache: 'no-store', credentials: 'same-origin' });\n    if (!current()) return false;\n    const payload = await response.json();\n"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "64feb04c79726b699eaa6be0acaee6c0c8ac3eced6e9dc401f0dfd3b13eb013d",
+      "afterSha256": "1e2652b220efa8ee4fa62baf9757afea26626ba43710392aac9f90dd65d78152",
+      "patches": [
+        {
+          "old": "js/store.js?v=20261116perf\"",
+          "new": "js/store.js?v=20261201hr\""
+        },
+        {
+          "old": "js/auth.js?v=20261116perf\"",
+          "new": "js/auth.js?v=20261201hr\""
+        },
+        {
+          "old": "js/app.js?v=20261116perf\"",
+          "new": "js/app.js?v=20261201hr\""
+        },
+        {
+          "old": "<script>if (window.MobileClient) MobileClient.init(); App.init();</script>",
+          "new": "<script src=\"js/hr-development.js?v=20261201hr\"></script>\n<script>if (window.MobileClient) MobileClient.init(); App.init();</script>"
+        }
+      ]
+    }
+  },
+  "new": {
+    "server/hr-development.js": "9710fd7724acd5e8f0769db9303dc4bb9c041ed666b7652863b07141f9e40039",
+    "server/hr-development-schema.js": "d9e2ec6cf13d96f85f2d3d89553e81e65377ae25bf71679dbebbd719788e40b9",
+    "server/hr-recruitment.js": "f7157907743551a1aa1ab5df133a19f8507de2e2471561b6b1aa0b20a8aa82f1",
+    "server/hr-training.js": "90bd1c389343b07e180bafaf3d075c220c6a61d960b95d2ed5b9b63fe1b9c210",
+    "js/hr-development.js": "37a9eeab9583934ac64841845a60637a8ae82663850d7af3be0099351ac681c9"
+  },
+  "htmlSha256": "c74c1abf74f95453b7df3c356f480f7d06ed62892cc64ccc7b535ade32736f91",
+  "backupSha256": "27457e14075781056e5ceb5c0100a7573a6931cb760b40dd128ed1a2874395b5",
+  "generatorSha256": "d54363e37380fb1a400357bb8a4e546d6ac499c29f7af73cf77f4f6480750faf"
+}

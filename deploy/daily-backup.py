@@ -50,6 +50,15 @@ RELATIONAL_TABLES = frozenset({
     'hr_organization_nodes', 'hr_sync_properties', 'hr_auth_meta', 'hr_accounts',
     'hr_account_buildings', 'hr_account_regions', 'hr_organization_option_keys',
     'hr_organization_options', 'hr_organization_leaders'})
+DEVELOPMENT_TABLES = frozenset({
+    'hr_recruitment_demands', 'hr_recruitment_candidates', 'hr_recruitment_applications',
+    'hr_recruitment_attachments', 'hr_recruitment_audit', 'hr_training_courses',
+    'hr_training_sessions', 'hr_training_records', 'hr_training_audit', 'hr_development_meta'})
+
+
+def approved_relational_inventory(names):
+    core = set(names) - {'system_snapshots'}
+    return core in (RELATIONAL_TABLES, RELATIONAL_TABLES | DEVELOPMENT_TABLES)
 
 
 class Refused(Exception):
@@ -263,7 +272,7 @@ def validate_storage_layout(layout):
     else:
         require(layout['model'] == 'relational' and type(layout['schemaVersion']) is int and
                 layout['schemaVersion'] == 1 and
-                set(names) in (RELATIONAL_TABLES, RELATIONAL_TABLES | {'system_snapshots'}),
+                approved_relational_inventory(names),
                 'Unknown relational database layout')
     return layout
 
@@ -281,12 +290,15 @@ def database_layout(settings):
         raise Refused('Unreviewed database table identifiers')
     if names == ['system_snapshots']:
         return validate_storage_layout({'model': 'legacy_snapshot', 'schemaVersion': 0, 'tables': names})
-    require(set(names) in (RELATIONAL_TABLES, RELATIONAL_TABLES | {'system_snapshots'}),
+    require(approved_relational_inventory(names),
             'Incomplete or unreviewed database schema needs review')
     marker = run([*prefix, 'SELECT schema_version,initialized,(SELECT COUNT(*) FROM hr_schema_meta) FROM hr_schema_meta WHERE id=1'])
     require(marker.strip() == b'1\t1\t1', 'Relational migration is incomplete or unsupported')
     identity = run([*prefix, 'SELECT meta_key,schema_version FROM hr_auth_meta ORDER BY meta_key'])
     require(identity.strip() == b'organization\t1\nusers\t1', 'Relational identity migration is incomplete or unsupported')
+    if 'hr_development_meta' in names:
+        module = run([*prefix, 'SELECT id,schema_version FROM hr_development_meta ORDER BY id'])
+        require(module.strip() == b'1\t1', 'Recruitment and training migration is incomplete or unsupported')
     return validate_storage_layout({'model': 'relational', 'schemaVersion': 1, 'tables': names})
 
 
