@@ -1,0 +1,139 @@
+.workbench {
+  display: grid;
+  gap: clamp(16px, 2vw, 26px);
+  margin-inline: auto;
+  max-width: 1240px;
+  color: var(--text-primary, #eaf4ff);
+}
+
+.workbench-welcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  min-width: 0;
+  min-height: 82px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #32628c;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #132c4b, #102039 70%);
+}
+
+.workbench-greeting {
+  font-size: clamp(19px, 2.4vw, 27px);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.workbench-role {
+  padding: 4px 10px;
+  border: 1px solid #43678b;
+  border-radius: 999px;
+  color: #d3e8ff;
+  background: #182f4a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.workbench-section {
+  min-width: 0;
+}
+
+.workbench-section-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
+  gap: 10px;
+}
+
+.workbench-link {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 66px;
+  padding: 11px 12px;
+  border: 1px solid #263d5e;
+  border-radius: 10px;
+  text-align: start;
+  color: inherit;
+  background: #101d33;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+
+.workbench-link:hover,
+.workbench-link:focus-visible {
+  border-color: #75b2f2;
+  background: #182f4c;
+}
+
+.workbench-link:focus-visible {
+  outline: 2px solid #93c8ff;
+  outline-offset: 2px;
+}
+
+.workbench-link-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: #1b3555;
+  font-size: 16px;
+}
+
+.workbench-link-detail {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workbench-link-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.workbench-link-hint {
+  color: #a4b8d3;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.workbench-link-arrow {
+  color: #98c9fd;
+  font-size: 15px;
+}
+
+@media (max-width: 560px) {
+  .workbench-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .workbench-link {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .workbench-link-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .workbench-link-arrow {
+    display: none;
+  }
+}

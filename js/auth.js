@@ -91,6 +91,7 @@ const Auth = {
   },
   canAccessPage(page) {
     if (!this._user) return false;
+    if (page === 'workbench') return true;
     if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;
     if (this.isAdmin()) return true;
     if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);

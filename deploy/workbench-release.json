@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "index.html": {
+      "beforeSha256": "72bb81bf67748cfc3f80a29fd3c033a879285400f91bf476e72631066f442783",
+      "afterSha256": "163c1543f655c0a9471034326cbe6984c5ca1d964b882700924a3d18b8c14606",
+      "patches": [
+        {
+          "old": "<link rel=\"stylesheet\" href=\"css/brand-logo.css?v=20261202-logo\">",
+          "new": "<link rel=\"stylesheet\" href=\"css/brand-logo.css?v=20261202-logo\"><link rel=\"stylesheet\" href=\"css/workbench.css?v=20261202-workbench\">"
+        },
+        {
+          "old": "js/auth.js?v=20261201hr\"",
+          "new": "js/auth.js?v=20261202-workbench\""
+        },
+        {
+          "old": "js/app.js?v=20261201hr\"",
+          "new": "js/app.js?v=20261202-workbench\""
+        },
+        {
+          "old": "<script>if (window.MobileClient) MobileClient.init(); App.init();</script>",
+          "new": "<script src=\"js/workbench.js?v=20261202-workbench\"></script>\n<script>if (window.MobileClient) MobileClient.init(); App.init();</script>"
+        }
+      ]
+    },
+    "js/app.js": {
+      "beforeSha256": "28aa2fe6375a7acd9eff9161aba5bfa488fba52d14986f4d792a6cdb7d8829cf",
+      "afterSha256": "8c2b58c482ebce49e5617c8f9dc4300a12f2e84e5cf201f324c1870a6ceb91a7",
+      "patches": [
+        {
+          "old": "\n  /** 侧边栏导航配置 - 可调整顺序 */\n  _navItems: [\n    { page: \"profile\", icon: \"👤\", label: \"我的资料\" },\n    { page: \"dashboard\", icon: \"📊\", label: \"数据看板\" },\n    { page: \"employees\", icon: \"👤\", label: \"人力资源\" },\n",
+          "new": "\n  /** 侧边栏导航配置 - 可调整顺序 */\n  _navItems: [\n    { page: \"workbench\", icon: \"🗂️\", label: \"工作台\" },\n    { page: \"profile\", icon: \"👤\", label: \"我的资料\" },\n    { page: \"dashboard\", icon: \"📊\", label: \"数据看板\" },\n    { page: \"employees\", icon: \"👤\", label: \"人力资源\" },\n"
+        },
+        {
+          "old": "    localStorage.setItem(\"personnel_nav_order\", JSON.stringify(items));\n  },\n\n  /** 重新渲染侧边栏 */\n  _renderSidebar() {\n    try {\n    var nav = document.querySelector(\".sidebar-nav\");\n    if (!nav) return;\n    var user = Auth.currentUser();\n    var items = this._getNavItems();\n    nav.innerHTML = \"\";\n    for (var i = 0; i < items.length; i++) {\n      var item = items[i];\n      if (!Auth.canAccessPage(item.page)) continue;\n      if (item.page === 'profile' && !user.employeeId) continue;\n      var div = document.createElement(\"div\");\n      div.className = \"nav-item\" + (this.currentPage === item.page ? \" active\" : \"\");\n      div.dataset.page = item.page;\n      div.innerHTML = '<span class=\"nav-icon\">' + item.icon + '</span><span>' + item.label + '</span>';\n      div.addEventListener(\"click\", (function(p){ return function(){ App.navigate(p); }; })(item.page));\n",
+          "new": "    localStorage.setItem(\"personnel_nav_order\", JSON.stringify(items));\n  },\n\n  _visibleNavItems() {\n    const account = Auth.currentUser();\n    return account ? this._getNavItems().filter(item => Auth.canAccessPage(item.page) &&\n      (item.page !== 'profile' || !!account.employeeId) &&\n      (item.page !== 'workbench' || typeof Workbench !== 'undefined')) : [];\n  },\n\n  _workbenchModules() {\n    return this._visibleNavItems().filter(item => item.page !== 'workbench');\n  },\n\n  _sidebarPage(page) {\n    return ['leave', 'overtime', 'hours'].includes(page) ? 'attendance' : page;\n  },\n\n  /** 重新渲染侧边栏 */\n  _renderSidebar() {\n    try {\n    var nav = document.querySelector(\".sidebar-nav\");\n    if (!nav) return;\n    var items = this._visibleNavItems();\n    nav.innerHTML = \"\";\n    for (var i = 0; i < items.length; i++) {\n      var item = items[i];\n      var div = document.createElement(\"div\");\n      div.className = \"nav-item\" + (this._sidebarPage(this.currentPage) === item.page ? \" active\" : \"\");\n      div.dataset.page = item.page;\n      div.innerHTML = '<span class=\"nav-icon\">' + item.icon + '</span><span>' + item.label + '</span>';\n      div.addEventListener(\"click\", (function(p){ return function(){ App.navigate(p); }; })(item.page));\n"
+        },
+        {
+          "old": "    } } catch(e) { console.error(e); }\n  },\n\n  currentPage: 'dashboard',\n\n  async init() {\n    const sequence = this._initSequence = (this._initSequence || 0) + 1;\n    let identity = null;\n    const current = () => sequence === this._initSequence && (identity === null || identity === Store._organizationIdentity());\n    try {\n    const authentication = await Auth.init();\n    if (authentication === null || !current()) return;\n",
+          "new": "    } } catch(e) { console.error(e); }\n  },\n\n  currentPage: 'workbench',\n\n  async init() {\n    const sequence = this._initSequence = (this._initSequence || 0) + 1;\n    let identity = null;\n    let session = null;\n    this._startupOrganization = null;\n    const current = () => sequence === this._initSequence &&\n      (session === null || session === Auth._sessionSequence) &&\n      (identity === null || identity === Store._organizationIdentity());\n    try {\n    const authentication = await Auth.init();\n    if (authentication === null || !current()) return;\n"
+        },
+        {
+          "old": "      return;\n    }\n    identity = Store._organizationIdentity();\n    // 首次迁移只由已验证管理员执行；每次进入均以服务端当前可见范围替换浏览器缓存。\n    const legacy = !localStorage.getItem('personnel_data_owner') ? Store.exportSnapshot() : null;\n    let legacyUsers = {};\n",
+          "new": "      return;\n    }\n    identity = Store._organizationIdentity();\n    session = Auth._sessionSequence;\n    // 首次迁移只由已验证管理员执行；每次进入均以服务端当前可见范围替换浏览器缓存。\n    const legacy = !localStorage.getItem('personnel_data_owner') ? Store.exportSnapshot() : null;\n    let legacyUsers = {};\n"
+        },
+        {
+          "old": "      if (!current()) return;\n    }\n    Store.clearSessionData();\n    // Independent reads run together. The first dashboard consumes this exact\n    // organization response; subsequent entries/focus still request fresh data.\n    const organization = Store.loadOrganizationSettings().then(settings => !!settings, error => {\n      if (current()) App.toast('组织配置读取失败：' + error.message, 'warning');\n      return false;\n",
+          "new": "      if (!current()) return;\n    }\n    Store.clearSessionData();\n    // Read independently. The first dashboard may reuse a recent startup response.\n    const organization = Store.loadOrganizationSettings().then(settings => !!settings, error => {\n      if (current()) App.toast('组织配置读取失败：' + error.message, 'warning');\n      return false;\n"
+        },
+        {
+          "old": "        if (!current()) return;\n      }\n    }\n    this._renderSidebar();\n    if (typeof HRDevelopment !== 'undefined') this._loadHRFeatures(current);\n    this._clock();\n    this.navigate(Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile'), { organizationLoaded: results[1] });\n    // 登录后更新界面\n    Auth._updateUI();\n    Store.setOperator(Auth.currentUser().name);\n",
+          "new": "        if (!current()) return;\n      }\n    }\n    this._startupOrganization = results[1] ? { current, time: Date.now() } : null;\n    this._renderSidebar();\n    if (typeof HRDevelopment !== 'undefined') this._loadHRFeatures(current);\n    this._clock();\n    const workbenchReady = typeof Workbench !== 'undefined' && Auth.canAccessPage('workbench');\n    const previousHome = Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile');\n    this.navigate(workbenchReady ? 'workbench' : previousHome);\n    // 登录后更新界面\n    Auth._updateUI();\n    Store.setOperator(Auth.currentUser().name);\n"
+        },
+        {
+          "old": "      if (!response.ok || !current()) return;\n      const result = await response.json();\n      if (!current()) return;\n      Auth.hrFeatures = { recruitment: result.features?.recruitment === true, training: result.features?.training === true };\n      if (Auth.hrFeatures.recruitment || Auth.hrFeatures.training) this._renderSidebar();\n    } catch (_) { /* Optional menus must not prevent core application startup. */ }\n  },\n\n",
+          "new": "      if (!response.ok || !current()) return;\n      const result = await response.json();\n      if (!current()) return;\n      const features = { recruitment: result.features?.recruitment === true, training: result.features?.training === true };\n      const changed = Object.keys(features).some(page => features[page] !== (Auth.hrFeatures[page] === true));\n      Auth.hrFeatures = features;\n      if (!changed) return;\n      this._renderSidebar();\n      if (this.currentPage === 'workbench' && typeof Workbench !== 'undefined') {\n        const container = document.getElementById('pageContent');\n        if (container) Workbench.refreshModules(container, this._workbenchModules());\n      }\n    } catch (_) { /* Optional menus must not prevent core application startup. */ }\n  },\n\n"
+        },
+        {
+          "old": "    navigate(page, options) {\n    if (!Auth.canAccessPage(page)) { App.toast('没有权限访问此页面', 'error'); return; }\n    this.currentPage = page;\n\n    // 更新导航状态\n    document.querySelectorAll('.nav-item').forEach(item => {\n      item.classList.toggle('active', item.dataset.page === page || (item.dataset.page === 'attendance' && ['leave','overtime','hours'].includes(page)));\n    });\n\n    // 更新标题\n    const titles = {\n      dashboard: '📊 数据看板',\n      employees: '👤 人力资源',\n      recruitment: '📋 招聘管理',\n",
+          "new": "    navigate(page, options) {\n    if (!Auth.canAccessPage(page)) { App.toast('没有权限访问此页面', 'error'); return; }\n    this.currentPage = page;\n    if (document.getElementById('sidebar')?.classList.contains('open')) this.toggleSidebar();\n\n    // 更新导航状态\n    document.querySelectorAll('.nav-item').forEach(item => {\n      item.classList.toggle('active', item.dataset.page === this._sidebarPage(page));\n    });\n\n    // 更新标题\n    const titles = {\n      workbench: '工作台',\n      dashboard: '📊 数据看板',\n      employees: '👤 人力资源',\n      recruitment: '📋 招聘管理',\n"
+        },
+        {
+          "old": "    const container = document.getElementById('pageContent');\n    container.classList.remove('employees-page');\n    switch (page) {\n      case 'recruitment':\n      case 'training': HRDevelopment.render(container, page); break;\n      case 'profile': SelfProfile.render(container); break;\n      case 'hours': MyHours.render(container); break;\n      case 'leave': Leave.render(container); break;\n      case 'overtime': Overtime.render(container); break;\n      case 'dashboard': try{Dashboard.render(container, options);}catch(e){console.error('Dashboard.render:',e);App.toast('数据看板加载失败','error');} break;\n      case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人力资源加载失败','error');} break;\n      case 'attendance': try{Attendance.render(container);}catch(e){console.error('Attendance.render:',e);App.toast('考勤管理加载失败','error');} break;\n\n",
+          "new": "    const container = document.getElementById('pageContent');\n    container.classList.remove('employees-page');\n    switch (page) {\n      case 'workbench': {\n        const account = Auth.currentUser();\n        Workbench.render(container, {\n          account, roleLabel: Auth.roleLabel(account.role), modules: this._workbenchModules(),\n          canAccess: target => Auth.canAccessPage(target), navigate: target => this.navigate(target)\n        });\n        break;\n      }\n      case 'recruitment':\n      case 'training': HRDevelopment.render(container, page); break;\n      case 'profile': SelfProfile.render(container); break;\n      case 'hours': MyHours.render(container); break;\n      case 'leave': Leave.render(container); break;\n      case 'overtime': Overtime.render(container); break;\n      case 'dashboard': {\n        const startup = this._startupOrganization;\n        this._startupOrganization = null;\n        const organizationLoaded = !!(startup?.current() && Date.now() - startup.time <= 30000);\n        try { Dashboard.render(container, options || { organizationLoaded }); }\n        catch (error) { console.error('Dashboard.render:', error); App.toast('数据看板加载失败', 'error'); }\n        break;\n      }\n      case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人力资源加载失败','error');} break;\n      case 'attendance': try{Attendance.render(container);}catch(e){console.error('Attendance.render:',e);App.toast('考勤管理加载失败','error');} break;\n\n"
+        }
+      ]
+    },
+    "js/auth.js": {
+      "beforeSha256": "925240cf1eb5519fc9ef395ee0a31a60d32fb41769a360d86c2f41b5aef09dcd",
+      "afterSha256": "8fcacc8c2cc49826c263e71915bc6040791240308729898db76778b2501fc27d",
+      "patches": [
+        {
+          "old": "  },\n  canAccessPage(page) {\n    if (!this._user) return false;\n    if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;\n    if (this.isAdmin()) return true;\n    if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);\n",
+          "new": "  },\n  canAccessPage(page) {\n    if (!this._user) return false;\n    if (page === 'workbench') return true;\n    if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;\n    if (this.isAdmin()) return true;\n    if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);\n"
+        }
+      ]
+    }
+  },
+  "new": {
+    "css/workbench.css": "bf611f6928c2ac57eb5c219cc785c59cd0735d567bdbede5d0da216f4bc2e429",
+    "js/workbench.js": "8622c41ec32f2d2606fa45cf8443e5453996de9cc0c52e7dae8c1b3534ffc53a"
+  },
+  "htmlSha256": "10b8f09d3607d913a2378e642416ab7cbf922836ec70feae619c8d603fc73206",
+  "generatorSha256": "d54363e37380fb1a400357bb8a4e546d6ac499c29f7af73cf77f4f6480750faf"
+}

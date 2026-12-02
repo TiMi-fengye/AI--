@@ -5,6 +5,7 @@ const App = {
 
   /** 侧边栏导航配置 - 可调整顺序 */
   _navItems: [
+    { page: "workbench", icon: "🗂️", label: "工作台" },
     { page: "profile", icon: "👤", label: "我的资料" },
     { page: "dashboard", icon: "📊", label: "数据看板" },
     { page: "employees", icon: "👤", label: "人力资源" },
@@ -41,20 +42,32 @@ const App = {
     localStorage.setItem("personnel_nav_order", JSON.stringify(items));
   },
 
+  _visibleNavItems() {
+    const account = Auth.currentUser();
+    return account ? this._getNavItems().filter(item => Auth.canAccessPage(item.page) &&
+      (item.page !== 'profile' || !!account.employeeId) &&
+      (item.page !== 'workbench' || typeof Workbench !== 'undefined')) : [];
+  },
+
+  _workbenchModules() {
+    return this._visibleNavItems().filter(item => item.page !== 'workbench');
+  },
+
+  _sidebarPage(page) {
+    return ['leave', 'overtime', 'hours'].includes(page) ? 'attendance' : page;
+  },
+
   /** 重新渲染侧边栏 */
   _renderSidebar() {
     try {
     var nav = document.querySelector(".sidebar-nav");
     if (!nav) return;
-    var user = Auth.currentUser();
-    var items = this._getNavItems();
+    var items = this._visibleNavItems();
     nav.innerHTML = "";
     for (var i = 0; i < items.length; i++) {
       var item = items[i];
-      if (!Auth.canAccessPage(item.page)) continue;
-      if (item.page === 'profile' && !user.employeeId) continue;
       var div = document.createElement("div");
-      div.className = "nav-item" + (this.currentPage === item.page ? " active" : "");
+      div.className = "nav-item" + (this._sidebarPage(this.currentPage) === item.page ? " active" : "");
       div.dataset.page = item.page;
       div.innerHTML = '<span class="nav-icon">' + item.icon + '</span><span>' + item.label + '</span>';
       div.addEventListener("click", (function(p){ return function(){ App.navigate(p); }; })(item.page));
@@ -62,12 +75,16 @@ const App = {
     } } catch(e) { console.error(e); }
   },
 
-  currentPage: 'dashboard',
+  currentPage: 'workbench',
 
   async init() {
     const sequence = this._initSequence = (this._initSequence || 0) + 1;
     let identity = null;
-    const current = () => sequence === this._initSequence && (identity === null || identity === Store._organizationIdentity());
+    let session = null;
+    this._startupOrganization = null;
+    const current = () => sequence === this._initSequence &&
+      (session === null || session === Auth._sessionSequence) &&
+      (identity === null || identity === Store._organizationIdentity());
     try {
     const authentication = await Auth.init();
     if (authentication === null || !current()) return;
@@ -77,6 +94,7 @@ const App = {
       return;
     }
     identity = Store._organizationIdentity();
+    session = Auth._sessionSequence;
     // 首次迁移只由已验证管理员执行；每次进入均以服务端当前可见范围替换浏览器缓存。
     const legacy = !localStorage.getItem('personnel_data_owner') ? Store.exportSnapshot() : null;
     let legacyUsers = {};
@@ -87,8 +105,7 @@ const App = {
       if (!current()) return;
     }
     Store.clearSessionData();
-    // Independent reads run together. The first dashboard consumes this exact
-    // organization response; subsequent entries/focus still request fresh data.
+    // Read independently. The first dashboard may reuse a recent startup response.
     const organization = Store.loadOrganizationSettings().then(settings => !!settings, error => {
       if (current()) App.toast('组织配置读取失败：' + error.message, 'warning');
       return false;
@@ -115,10 +132,13 @@ const App = {
         if (!current()) return;
       }
     }
+    this._startupOrganization = results[1] ? { current, time: Date.now() } : null;
     this._renderSidebar();
     if (typeof HRDevelopment !== 'undefined') this._loadHRFeatures(current);
     this._clock();
-    this.navigate(Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile'), { organizationLoaded: results[1] });
+    const workbenchReady = typeof Workbench !== 'undefined' && Auth.canAccessPage('workbench');
+    const previousHome = Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile');
+    this.navigate(workbenchReady ? 'workbench' : previousHome);
     // 登录后更新界面
     Auth._updateUI();
     Store.setOperator(Auth.currentUser().name);
@@ -345,8 +365,15 @@ const App = {
       if (!response.ok || !current()) return;
       const result = await response.json();
       if (!current()) return;
-      Auth.hrFeatures = { recruitment: result.features?.recruitment === true, training: result.features?.training === true };
-      if (Auth.hrFeatures.recruitment || Auth.hrFeatures.training) this._renderSidebar();
+      const features = { recruitment: result.features?.recruitment === true, training: result.features?.training === true };
+      const changed = Object.keys(features).some(page => features[page] !== (Auth.hrFeatures[page] === true));
+      Auth.hrFeatures = features;
+      if (!changed) return;
+      this._renderSidebar();
+      if (this.currentPage === 'workbench' && typeof Workbench !== 'undefined') {
+        const container = document.getElementById('pageContent');
+        if (container) Workbench.refreshModules(container, this._workbenchModules());
+      }
     } catch (_) { /* Optional menus must not prevent core application startup. */ }
   },
 
@@ -354,14 +381,16 @@ const App = {
     navigate(page, options) {
     if (!Auth.canAccessPage(page)) { App.toast('没有权限访问此页面', 'error'); return; }
     this.currentPage = page;
+    if (document.getElementById('sidebar')?.classList.contains('open')) this.toggleSidebar();
 
     // 更新导航状态
     document.querySelectorAll('.nav-item').forEach(item => {
-      item.classList.toggle('active', item.dataset.page === page || (item.dataset.page === 'attendance' && ['leave','overtime','hours'].includes(page)));
+      item.classList.toggle('active', item.dataset.page === this._sidebarPage(page));
     });
 
     // 更新标题
     const titles = {
+      workbench: '工作台',
       dashboard: '📊 数据看板',
       employees: '👤 人力资源',
       recruitment: '📋 招聘管理',
@@ -383,13 +412,28 @@ const App = {
     const container = document.getElementById('pageContent');
     container.classList.remove('employees-page');
     switch (page) {
+      case 'workbench': {
+        const account = Auth.currentUser();
+        Workbench.render(container, {
+          account, roleLabel: Auth.roleLabel(account.role), modules: this._workbenchModules(),
+          canAccess: target => Auth.canAccessPage(target), navigate: target => this.navigate(target)
+        });
+        break;
+      }
       case 'recruitment':
       case 'training': HRDevelopment.render(container, page); break;
       case 'profile': SelfProfile.render(container); break;
       case 'hours': MyHours.render(container); break;
       case 'leave': Leave.render(container); break;
       case 'overtime': Overtime.render(container); break;
-      case 'dashboard': try{Dashboard.render(container, options);}catch(e){console.error('Dashboard.render:',e);App.toast('数据看板加载失败','error');} break;
+      case 'dashboard': {
+        const startup = this._startupOrganization;
+        this._startupOrganization = null;
+        const organizationLoaded = !!(startup?.current() && Date.now() - startup.time <= 30000);
+        try { Dashboard.render(container, options || { organizationLoaded }); }
+        catch (error) { console.error('Dashboard.render:', error); App.toast('数据看板加载失败', 'error'); }
+        break;
+      }
       case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人力资源加载失败','error');} break;
       case 'attendance': try{Attendance.render(container);}catch(e){console.error('Attendance.render:',e);App.toast('考勤管理加载失败','error');} break;
 

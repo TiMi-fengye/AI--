@@ -111,6 +111,68 @@ function bootFixture() {
 }
 async function tick(){await new Promise(resolve=>setImmediate(resolve));}
 
+function workbenchBoot(role) {
+  const f = bootFixture();
+  f.Auth._user.role = role;
+  f.Auth._user.buildings = role === 'leader' ? ['A'] : [];
+  f.Auth._user.regions = role === 'region_manager' ? ['区域A'] : [];
+  const views = [];
+  f.context.Workbench = {
+    render(_container, model) { views.push(Array.from(model.modules, item => item.page)); },
+    refreshModules(_container, modules) { views.push(Array.from(modules, item => item.page)); }
+  };
+  f.context.HRDevelopment = { render() {} };
+  return { ...f, views };
+}
+
+test('workbench is the role-scoped home and HR menus arrive without blocking initial navigation', async () => {
+  const scopes = {
+    admin: ['profile', 'dashboard', 'employees', 'attendance', 'performance', 'cost', 'org', 'ai', 'admin'],
+    leader: ['profile', 'dashboard', 'employees', 'attendance', 'performance', 'cost', 'ai'],
+    region_manager: ['profile', 'attendance'],
+    user: ['profile', 'attendance']
+  };
+  for (const [role, visible] of Object.entries(scopes)) {
+    const f = workbenchBoot(role);
+    const opening = f.App.init();
+    await tick();
+    assert.deepEqual(f.pending.map(item => item.url), ['/api/organization/settings', '/api/data/snapshot.json']);
+    f.pending[0].resolve(response(f.organization));
+    f.pending[1].resolve(response(f.snapshot));
+    await opening;
+    assert.equal(f.App.currentPage, 'workbench');
+    assert.deepEqual(f.views, [visible]);
+    assert.equal(f.pending[2].url, '/api/hr/features');
+    f.pending[2].resolve(response({ features: { recruitment: role !== 'user', training: true } }));
+    await tick();
+    assert.deepEqual(f.views[1], Array.from(f.App._workbenchModules(), item => item.page));
+    assert.equal(f.views[1].includes('recruitment'), role !== 'user');
+    assert.equal(f.views[1].includes('training'), true);
+    if (role === 'admin') {
+      f.App.navigate('dashboard');
+      assert.equal(f.pending.length, 3, 'first dashboard can reuse a recent startup settings response');
+      f.App.navigate('dashboard');
+      assert.equal(f.pending[3].url, '/api/organization/settings');
+      f.pending[3].resolve(response(f.organization));
+      await tick();
+    }
+  }
+});
+
+test('a delayed HR response does not grant features after a session change with the same account', async () => {
+  const f = workbenchBoot('leader');
+  const opening = f.App.init();
+  await tick();
+  f.pending[0].resolve(response(f.organization));
+  f.pending[1].resolve(response(f.snapshot));
+  await opening;
+  f.Auth._sessionSequence += 1;
+  f.pending[2].resolve(response({ features: { recruitment: true, training: true } }));
+  await tick();
+  assert.equal(f.Auth.canAccessPage('training'), false);
+  assert.equal(f.views.length, 1);
+});
+
 test('startup snapshot and organization run concurrently; first dashboard reuses only that fresh response',async()=>{
   const f=bootFixture();const startup=f.App.init();await tick();
   assert.deepEqual(f.pending.map(p=>p.url).sort(),['/api/data/snapshot.json','/api/organization/settings']);
