@@ -105,6 +105,9 @@ test('manager counts match existing approvals for each stage and authorized empl
     const hint = new RegExp('待我审批 ' + count + ' 条');
     assert.match(f.card('leave').textContent, hint);
     assert.match(f.card('overtime').textContent, hint);
+    const number = find(f.card('leave'), node => node.tag === 'strong');
+    assert.equal(number.textContent, String(count));
+    assert.match(number.className, /workbench-task-count-open/);
     assert.equal(f.readCount(), 2, 'clones the scoped staff list once per approval module');
     assert.equal(f.card('leave').textContent.includes('请假审批'), role === 'region_manager');
   }
@@ -116,7 +119,8 @@ test('ordinary staff only see their own pending counts and linked personal short
   assert.match(f.card('leave').textContent, /我的待审 1 条/);
   assert.match(f.card('overtime').textContent, /我的待审 1 条/);
   assert.equal(f.readCount(), 0);
-  assert.ok(f.card('hours'));
+  assert.match(f.card('hours').textContent, /查询时长与调休余额/);
+  assert.equal(find(f.card('hours'), node => node.tag === 'strong'), undefined);
   const unlinked = fixture('user', null);
   unlinked.render([], page => page === 'leave');
   assert.doesNotMatch(unlinked.container.textContent, /我的待审/);
@@ -142,20 +146,23 @@ test('late feature availability refreshes only the mounted module cards and pres
   assert.equal(f.container.firstElementChild, accountView);
 });
 
-test('workbench groups authorized modules once and places shortcuts first in reading order', () => {
+test('the task area precedes grouped navigation and only includes authorized tasks and modules', () => {
   const f = fixture('user', 2);
   const profile = { page: 'profile', label: '我的资料', icon: '👤' };
   const attendance = { page: 'attendance', label: '考勤管理', icon: '⏰' };
   const report = { page: 'dashboard', label: '数据看板', icon: '📊' };
   f.render([attendance, profile]);
-  const layout = find(f.container, node => node.className?.startsWith('workbench-body'));
-  assert.equal(layout.firstElementChild.className, 'workbench-shortcuts');
-  const nav = find(layout, node => node.tag === 'nav');
-  assert.deepEqual(nav.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用']);
-  assert.deepEqual(nav.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance']]);
+  const [identity, tasks, nav] = f.container.firstElementChild.children;
+  assert.equal(identity.tag, 'p');
+  assert.equal(tasks.firstElementChild.textContent, '待办与常用操作');
+  assert.deepEqual(tasks.children[1].children.map(task => task.dataset.page), ['leave', 'overtime', 'hours']);
+  assert.equal(nav.firstElementChild.textContent, '功能导航');
+  const groups = nav.children[1];
+  assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用']);
+  assert.deepEqual(groups.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance']]);
   assert.equal(f.card('dashboard'), undefined);
 
   f.refreshModules([profile, report, attendance]);
-  assert.deepEqual(nav.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用', '报表与系统']);
-  assert.deepEqual(nav.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance'], ['dashboard']]);
+  assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用', '报表与系统']);
+  assert.deepEqual(groups.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance'], ['dashboard']]);
 });

@@ -1,87 +1,125 @@
 .workbench {
-  --workbench-surface: #101e34;
-  --workbench-line: #2a405c;
-  --workbench-muted: #a8bdd7;
+  --workbench-surface: #101d32;
+  --workbench-line: #2b405c;
+  --workbench-muted: #a9bed7;
+  display: grid;
+  gap: 26px;
   max-width: 1240px;
   margin-inline: auto;
-  padding-block: clamp(4px, 1.5vw, 20px) 24px;
+  padding-block: 4px 24px;
   color: var(--text-primary, #eaf4ff);
 }
 
-.workbench-welcome {
-  margin-bottom: clamp(20px, 3vw, 32px);
-}
-
-.workbench-greeting {
-  font-size: clamp(24px, 3vw, 34px);
-  font-weight: 650;
-  line-height: 1.3;
+.workbench-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+  margin-bottom: -12px;
+  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.workbench-role {
-  margin-top: 4px;
-  color: var(--workbench-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
+.workbench-name { font-weight: 600; }
+.workbench-role { color: var(--workbench-muted); }
 
-.workbench-body {
-  display: grid;
-  align-items: start;
-  gap: clamp(16px, 2.5vw, 28px);
-}
-
-.workbench-modules,
-.workbench-shortcuts {
-  min-width: 0;
-  border: 1px solid var(--workbench-line);
-  border-radius: 12px;
-  background: var(--workbench-surface);
-}
-
-.workbench-group {
-  display: grid;
-  min-width: 0;
-  gap: 6px 16px;
-  padding: 12px;
-}
-
-.workbench-group + .workbench-group {
-  border-top: 1px solid var(--workbench-line);
-}
-
-.workbench-section-title {
-  padding: 8px 10px;
-  color: #d9e9fa;
-  font-size: 15px;
+.workbench-heading {
+  margin-bottom: 12px;
+  font-size: 17px;
   font-weight: 650;
   line-height: 1.4;
 }
 
-.workbench-shortcuts {
-  padding: 8px 12px;
-}
-
-.workbench-shortcuts .workbench-section-title {
-  padding-block: 9px 12px;
-}
-
-.workbench-links {
+.workbench-task-panels,
+.workbench-module-groups {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 12px;
+}
+
+.workbench-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name arrow' 'status status';
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  min-height: 100px;
+  padding: 14px 16px;
+  border: 1px solid #395875;
+  border-radius: 10px;
+  color: inherit;
+  background: #14263e;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.workbench-task-name {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   min-width: 0;
 }
+
+.workbench-task-icon { flex: none; font-size: 16px; }
+.workbench-task-label { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.workbench-task .workbench-arrow { grid-area: arrow; }
+
+.workbench-task-status {
+  grid-area: status;
+  min-width: 0;
+  color: var(--workbench-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.workbench-task-count {
+  margin-inline: 2px;
+  color: #eaf4ff;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.workbench-task-count-open { color: #ffd391; }
+.workbench-task-query { color: #bbd9fb; }
+
+.workbench-module-groups { align-items: start; }
+
+.workbench-group {
+  min-width: 0;
+  padding: 12px 10px 8px;
+  border: 1px solid var(--workbench-line);
+  border-radius: 10px;
+  background: var(--workbench-surface);
+}
+
+.workbench-group-title {
+  padding: 0 8px 8px;
+  color: #dceafa;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.workbench-links { display: grid; }
 
 .workbench-link {
   display: grid;
-  grid-template-columns: 23px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  min-height: 46px;
-  padding: 8px 10px;
+  min-height: 44px;
+  padding: 7px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   color: inherit;
   background: transparent;
   font: inherit;
@@ -89,88 +127,35 @@
   cursor: pointer;
 }
 
-.workbench-link:hover,
-.workbench-link:focus-visible {
-  background: #1a3252;
-}
+.workbench-link + .workbench-link { border-top: 1px solid var(--workbench-line); }
+.workbench-link-icon { font-size: 15px; text-align: center; }
+.workbench-link-label { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.workbench-arrow { color: #aac6e7; font-size: 20px; line-height: 1; }
 
+.workbench-task:hover,
+.workbench-task:focus-visible,
+.workbench-link:hover,
+.workbench-link:focus-visible { background: #1b3555; }
+
+.workbench-task:focus-visible,
 .workbench-link:focus-visible {
-  position: relative;
-  outline: 2px solid #96cbff;
+  outline: 2px solid #9dd2ff;
   outline-offset: -2px;
 }
 
-.workbench-link-icon {
-  font-size: 16px;
-  line-height: 1.2;
-  text-align: center;
-}
-
-.workbench-link-detail {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.workbench-link-label {
-  font-size: 14px;
-  font-weight: 550;
-  line-height: 1.45;
-}
-
-.workbench-link-hint {
-  color: var(--workbench-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.workbench-link-attention {
-  color: #ffd393;
-  font-weight: 600;
-}
-
-.workbench-link-arrow {
-  color: #9fb8d8;
-  font-size: 18px;
-  line-height: 1;
-}
-
-.workbench-shortcuts .workbench-link {
-  min-height: 54px;
-}
-
-.workbench-shortcuts .workbench-link + .workbench-link {
-  border-top: 1px solid var(--workbench-line);
-}
-
 @media (max-width: 599px) {
-  .workbench-group .workbench-link + .workbench-link {
-    border-top: 1px solid var(--workbench-line);
-  }
-}
+  .workbench { gap: 22px; }
 
-@media (min-width: 600px) {
-  .workbench-group .workbench-links {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 10px;
-  }
-}
+  .workbench-task-panels,
+  .workbench-module-groups { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 
-@media (min-width: 1024px) {
-  .workbench-with-shortcuts {
-    grid-template-columns: minmax(0, 1fr) minmax(225px, 27%);
-    grid-template-areas: 'modules shortcuts';
+  .workbench-task {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+    grid-template-areas: 'name status arrow';
+    min-height: 54px;
+    padding: 10px 12px;
   }
 
-  .workbench-with-shortcuts .workbench-modules { grid-area: modules; }
-  .workbench-shortcuts { grid-area: shortcuts; }
-
-  .workbench-group {
-    grid-template-columns: minmax(100px, 25%) minmax(0, 1fr);
-    align-items: start;
-    padding: 12px 14px;
-  }
-
-  .workbench-group .workbench-section-title { padding-block: 13px; }
+  .workbench-task-status { text-align: end; }
+  .workbench-task-count { font-size: 22px; }
 }

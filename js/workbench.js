@@ -14,33 +14,42 @@ const Workbench = (() => {
     return node;
   }
 
-  function linkRow(item, navigate) {
-    const node = element('button', 'workbench-link');
+  function navigationButton(item, navigate, className) {
+    const node = element('button', className);
     node.type = 'button';
     node.dataset.page = item.page;
-    const icon = element('span', 'workbench-link-icon', item.icon);
-    const detail = element('span', 'workbench-link-detail');
-    const arrow = element('span', 'workbench-link-arrow', '›');
-    icon.setAttribute('aria-hidden', 'true');
-    arrow.setAttribute('aria-hidden', 'true');
-    detail.append(element('span', 'workbench-link-label', item.label));
-    if (item.hint) {
-      const className = item.attention ? 'workbench-link-hint workbench-link-attention' : 'workbench-link-hint';
-      detail.append(element('span', className, item.hint));
-    }
-    node.append(icon, detail, arrow);
     node.addEventListener('click', () => navigate(item.page));
     return node;
   }
 
-  function linkSection(title, headingId, className) {
-    const node = element('section', className);
-    const heading = element('h3', 'workbench-section-title', title);
-    heading.id = headingId;
-    node.setAttribute('aria-labelledby', headingId);
-    const list = element('div', 'workbench-links');
-    node.append(heading, list);
-    return { node, list };
+  function decorative(text, className) {
+    const node = element('span', className, text);
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+
+  function linkRow(item, navigate) {
+    const node = navigationButton(item, navigate, 'workbench-link');
+    node.append(decorative(item.icon, 'workbench-link-icon'), element('span', 'workbench-link-label', item.label), decorative('›', 'workbench-arrow'));
+    return node;
+  }
+
+  function taskPanel(item, navigate) {
+    const node = navigationButton(item, navigate, 'workbench-task');
+    const name = element('span', 'workbench-task-name');
+    name.append(decorative(item.icon, 'workbench-task-icon'), element('span', 'workbench-task-label', item.label));
+    node.append(name);
+    if (item.metric) {
+      const { label, count } = item.metric;
+      const status = element('span', 'workbench-task-status');
+      const countClass = count > 0 ? 'workbench-task-count workbench-task-count-open' : 'workbench-task-count';
+      status.append(element('span', '', label + ' '), element('strong', countClass, count), element('span', '', ' 条'));
+      node.append(status);
+    } else if (item.page === 'hours') {
+      node.append(element('span', 'workbench-task-status workbench-task-query', '查询时长与调休余额'));
+    }
+    node.append(decorative('›', 'workbench-arrow'));
+    return node;
   }
 
   function approvalCount(pending, service) {
@@ -56,12 +65,11 @@ const Workbench = (() => {
     return pending.filter(record => scoped._canApprove(record)).length;
   }
 
-  function pendingHint(records, service, manager, employeeId) {
-    if (!manager && !employeeId) return {};
+  function pendingMetric(records, service, manager, employeeId) {
+    if (!manager && !employeeId) return null;
     const pending = records.filter(record => record?.status === 'pending');
     const count = manager ? approvalCount(pending, service) : pending.filter(record => Number(record.employeeId) === employeeId).length;
-    if (count === null) return {};
-    return { hint: (manager ? '待我审批 ' : '我的待审 ') + count + ' 条', attention: count > 0 };
+    return count === null ? null : { label: manager ? '待我审批' : '我的待审', count };
   }
 
   function personalActions(account, canAccess) {
@@ -72,13 +80,13 @@ const Workbench = (() => {
     const items = [];
     if (canAccess('leave')) items.push({
       page: 'leave', icon: '📋', label: regional ? '请假审批' : '请假申请',
-      ...pendingHint(Store.getLeaveRequests(), typeof Leave === 'undefined' ? null : Leave, manager, employeeId)
+      metric: pendingMetric(Store.getLeaveRequests(), typeof Leave === 'undefined' ? null : Leave, manager, employeeId)
     });
     if (canAccess('overtime')) items.push({
       page: 'overtime', icon: '⏰', label: regional ? '加班审批' : '加班申请',
-      ...pendingHint(Store.getOvertime(), typeof Overtime === 'undefined' ? null : Overtime, manager, employeeId)
+      metric: pendingMetric(Store.getOvertime(), typeof Overtime === 'undefined' ? null : Overtime, manager, employeeId)
     });
-    if (employeeId && canAccess('hours')) items.push({ page: 'hours', icon: '⏱️', label: '我的小时数', hint: '查看已批准时长和调休余额' });
+    if (employeeId && canAccess('hours')) items.push({ page: 'hours', icon: '⏱️', label: '我的小时数' });
     return items;
   }
 
@@ -86,7 +94,7 @@ const Workbench = (() => {
     const root = container.firstElementChild;
     const view = root && views.get(root);
     if (!view) return false;
-    const { nav, navigate } = view;
+    const { nav, groups, navigate } = view;
     const focusedPage = nav.contains(document.activeElement) ? document.activeElement.dataset.page : null;
     const links = new Map();
     const grouped = moduleGroups.map(() => []);
@@ -97,15 +105,20 @@ const Workbench = (() => {
     const sections = [];
     for (const [index, group] of moduleGroups.entries()) {
       if (!grouped[index].length) continue;
-      const section = linkSection(group.title, 'workbenchGroup-' + group.id, 'workbench-group');
+      const section = element('section', 'workbench-group');
+      const heading = element('h4', 'workbench-group-title', group.title);
+      heading.id = 'workbenchGroup-' + group.id;
+      section.setAttribute('aria-labelledby', heading.id);
+      const rows = element('div', 'workbench-links');
       for (const item of grouped[index]) {
         const row = linkRow(item, navigate);
         links.set(item.page, row);
-        section.list.append(row);
+        rows.append(row);
       }
-      sections.push(section.node);
+      section.append(heading, rows);
+      sections.push(section);
     }
-    nav.replaceChildren(...sections);
+    groups.replaceChildren(...sections);
     nav.hidden = sections.length === 0;
     if (focusedPage) links.get(focusedPage)?.focus({ preventScroll: true });
     return true;
@@ -114,22 +127,32 @@ const Workbench = (() => {
   function render(container, { account, roleLabel, modules, canAccess, navigate }) {
     const root = element('div', 'workbench');
     root.id = 'hrWorkbench';
-    const welcome = element('header', 'workbench-welcome');
-    const greeting = element('h2', 'workbench-greeting', account.name ? '你好，' + account.name : '你好');
-    welcome.append(greeting, element('p', 'workbench-role', roleLabel));
+    if (account.name || roleLabel) {
+      const identity = element('p', 'workbench-identity');
+      if (account.name) identity.append(element('span', 'workbench-name', account.name));
+      if (roleLabel) identity.append(element('span', 'workbench-role', roleLabel));
+      root.append(identity);
+    }
 
     const shortcuts = personalActions(account, canAccess);
-    const body = element('div', shortcuts.length ? 'workbench-body workbench-with-shortcuts' : 'workbench-body');
     if (shortcuts.length) {
-      const section = linkSection('快捷办理', 'workbenchShortcutsHeading', 'workbench-shortcuts');
-      section.list.append(...shortcuts.map(item => linkRow(item, navigate)));
-      body.append(section.node);
+      const tasks = element('section', 'workbench-tasks');
+      const heading = element('h3', 'workbench-heading', '待办与常用操作');
+      heading.id = 'workbenchTasksHeading';
+      tasks.setAttribute('aria-labelledby', heading.id);
+      const panels = element('div', 'workbench-task-panels');
+      panels.append(...shortcuts.map(item => taskPanel(item, navigate)));
+      tasks.append(heading, panels);
+      root.append(tasks);
     }
     const nav = element('nav', 'workbench-modules');
-    nav.setAttribute('aria-label', '功能入口');
-    body.append(nav);
-    root.append(welcome, body);
-    views.set(root, { nav, navigate });
+    const navHeading = element('h3', 'workbench-heading', '功能导航');
+    navHeading.id = 'workbenchNavHeading';
+    nav.setAttribute('aria-labelledby', navHeading.id);
+    const groups = element('div', 'workbench-module-groups');
+    nav.append(navHeading, groups);
+    root.append(nav);
+    views.set(root, { nav, groups, navigate });
     container.replaceChildren(root);
     refreshModules(container, modules);
   }
