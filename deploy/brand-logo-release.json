@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "login.html": {
+      "beforeSha256": "e5d05f90f10b923b972657022de584cb5d1f11d68f51e841336fad8e590cc8fb",
+      "afterSha256": "45c66665a70e7e4559e2e85a18dfc0059a2d4291915cb253e33a06cb222967c1",
+      "patches": [
+        {
+          "old": "<link rel=\"stylesheet\" href=\"css/theme.css?v=20261111phone\">",
+          "new": "<link rel=\"stylesheet\" href=\"css/theme.css?v=20261111phone\">\n  <link rel=\"stylesheet\" href=\"css/brand-logo.css?v=20261202-logo\">"
+        },
+        {
+          "old": "    .login-brand { text-align:center; margin-bottom:26px; }\n    .brand-icon { margin:0 auto 14px; display:grid; place-items:center; width:62px; height:62px; border-radius:18px; background:linear-gradient(135deg,#3f8cff,#16c9e8); font-size:28px; }\n    .brand-title",
+          "new": "    .login-brand { text-align:center; margin-bottom:26px; }\n    .brand-title"
+        },
+        {
+          "old": "<div class=\"brand-icon\" aria-hidden=\"true\">👥</div>",
+          "new": "<span class=\"hr-brand-mark\" role=\"img\" aria-label=\"世纪互联 VNET\"></span>"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "1e2652b220efa8ee4fa62baf9757afea26626ba43710392aac9f90dd65d78152",
+      "afterSha256": "72bb81bf67748cfc3f80a29fd3c033a879285400f91bf476e72631066f442783",
+      "patches": [
+        {
+          "old": "<link rel=\"stylesheet\" href=\"css/theme.css?v=20261112org\">",
+          "new": "<link rel=\"stylesheet\" href=\"css/theme.css?v=20261112org\"><link rel=\"stylesheet\" href=\"css/brand-logo.css?v=20261202-logo\">"
+        },
+        {
+          "old": "<div class=\"logo\"><div class=\"logo-icon\">👥</div><div class=\"logo-text\"><h1>华北一部酒仙桥人力资源管理平台</h1><span>华北一部酒仙桥人力资源管理平台</span></div></div>",
+          "new": "<div class=\"logo hr-brand-lockup\"><span class=\"hr-brand-mark\" role=\"img\" aria-label=\"世纪互联 VNET\"></span><div class=\"logo-text\"><h1>华北一部酒仙桥<br>人力资源管理平台</h1></div></div>"
+        }
+      ]
+    }
+  },
+  "cssSha256": "025a774fe9aafda577c4936ad27e117c8d4a9f395f561c2503bea28c1c786c7d",
+  "htmlSha256": "b9b460dbe7bbfcc639ad5c388940f1a60bdbbe00f9dec7d94425bfa9600d0f0a",
+  "generatorSha256": "d54363e37380fb1a400357bb8a4e546d6ac499c29f7af73cf77f4f6480750faf"
+}
