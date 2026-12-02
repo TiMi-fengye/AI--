@@ -4,8 +4,8 @@
   --workbench-muted: #a9bed7;
   display: grid;
   gap: 26px;
-  max-width: 1240px;
-  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
   padding-block: 4px 24px;
   color: var(--text-primary, #eaf4ff);
 }
@@ -141,6 +141,38 @@
 .workbench-link:focus-visible {
   outline: 2px solid #9dd2ff;
   outline-offset: -2px;
+}
+
+@media (min-width: 769px) {
+  .main-content:has(> #pageContent > #hrWorkbench) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  #pageContent:has(> #hrWorkbench),
+  .workbench,
+  .workbench-modules:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .workbench { padding-block-end: 0; }
+  .workbench-module-groups { flex: 1 0 auto; align-items: stretch; }
+
+  .workbench-group {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 12px;
+  }
+
+  .workbench-group:has(.workbench-link:nth-child(3)) .workbench-links {
+    flex: 1 0 auto;
+    grid-auto-rows: minmax(44px, 1fr);
+  }
 }
 
 @media (max-width: 599px) {

@@ -37,7 +37,8 @@ def load_release(source, expected):
     document = json.loads(raw, object_pairs_hook=base.unique_object)
     require(isinstance(document, dict) and set(document) == {'schemaVersion', 'index', 'assets', 'htmlSha256', 'generatorSha256'}
             and type(document['schemaVersion']) is int and document['schemaVersion'] == 1
-            and isinstance(document['assets'], dict) and set(document['assets']) == set(ASSETS), 'Unexpected workbench layout inventory')
+            and isinstance(document['assets'], dict) and set(document['assets']) in ({'css/workbench.css'}, set(ASSETS)),
+            'Unexpected workbench layout inventory')
     require(all(workbench.checked_digest(document[key]) for key in ('htmlSha256', 'generatorSha256'))
             and all(checked_pair(entry, ('beforeSha256', 'afterSha256')) for entry in document['assets'].values()), 'Invalid reviewed layout asset digest')
     index = document['index']
@@ -53,12 +54,12 @@ def capture(source, document, gid):
     for directory in (APP, APP / 'css', APP / 'js'):
         rel.protected_source(directory, gid, directory=True)
     current = {}
-    for name in FILES:
+    for name in ('index.html', *document['assets'], HTML):
         target = APP / name
         rel.protected_source(target, gid)
         current[name] = rel.regular_file(target).read_bytes()
     candidates = {'index.html': base.patch_source(current['index.html'], document['index'])}
-    for name in ASSETS:
+    for name in document['assets']:
         require(rel.raw_hash(current[name]) == document['assets'][name]['beforeSha256'], 'Installed layout asset differs from the reviewed baseline: ' + name)
         candidates[name] = rel.regular_file(source / name).read_bytes()
         require(rel.raw_hash(candidates[name]) == document['assets'][name]['afterSha256'], 'Reviewed layout asset differs: ' + name)
@@ -70,15 +71,18 @@ def capture(source, document, gid):
 def preflight(source, document, manifest, candidates):
     generator = rel.regular_file(source / GENERATOR).read_bytes()
     require(rel.raw_hash(generator) == document['generatorSha256'], 'Architecture generator differs from the reviewed digest')
-    workbench.check_node(['--check', '-'], candidates['js/workbench.js'], source, 'Reviewed workbench JavaScript syntax check failed')
+    if 'js/workbench.js' in candidates:
+        workbench.check_node(['--check', '-'], candidates['js/workbench.js'], source, 'Reviewed workbench JavaScript syntax check failed')
     workbench.check_node(['-', '--check'], generator, source / 'scripts', 'Architecture HTML differs from the reviewed source')
-    for name, content in {MANIFEST: manifest, GENERATOR: generator, **{name: candidates[name] for name in (*ASSETS, HTML)}}.items():
+    for name, content in {MANIFEST: manifest, GENERATOR: generator, **{name: candidates[name] for name in (*document['assets'], HTML)}}.items():
         require(rel.regular_file(source / name).read_bytes() == content, 'Reviewed source changed during preflight: ' + name)
 
 
 def public_check(values):
     resume.health()
     for name in PUBLIC:
+        if name not in values:
+            continue
         code, body = helper.get(resume.ORIGIN, '/' + name)
         require(code == 200 and body == values[name], 'Reviewed layout file is not served exactly: ' + name)
     require(helper.get(resume.ORIGIN, '/login.html')[0] == 200, 'Existing login page is unavailable')
@@ -89,14 +93,15 @@ def public_check(values):
 
 def publish(current, candidates, gid, pid, timer, backup):
     changed = []
+    files = [name for name in FILES if name in candidates]
     workbench.unchanged_service(pid, timer)
     workbench.state_matches(current, gid)
-    result = {'status': 'WORKBENCH_LAYOUT_OK', 'installedFiles': list(FILES), 'serviceRestarted': False, 'sourceProtected': True,
+    result = {'status': 'WORKBENCH_LAYOUT_OK', 'installedFiles': files, 'serviceRestarted': False, 'sourceProtected': True,
               'staticBackupVerified': True, 'dailyBackupTimerPreserved': True,
-              'sha256': {name: rel.raw_hash(candidates[name]) for name in FILES}}
+              'sha256': {name: rel.raw_hash(candidates[name]) for name in files}}
     receipt = backup / 'WORKBENCH_LAYOUT_OK'
     try:
-        for name in FILES:
+        for name in files:
             changed.append(name)
             resume.atomic_install(APP / name, candidates[name], gid, current[name])
         public_check(candidates)

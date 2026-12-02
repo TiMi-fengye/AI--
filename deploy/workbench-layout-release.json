@@ -1,29 +1,21 @@
 {
   "schemaVersion": 1,
   "index": {
-    "beforeSha256": "37c1662573d62342f1609d599453a09227ffcbb02eebab9bb8a0968deb226bef",
-    "afterSha256": "5d338b0e8c017dd9e08968cebf677564df381a306dbe9735ee2b9f4f5a6f2238",
+    "beforeSha256": "5d338b0e8c017dd9e08968cebf677564df381a306dbe9735ee2b9f4f5a6f2238",
+    "afterSha256": "86462fe99db6b2075fa1add217b104b062cbe53e347b64c989965a1238263ae5",
     "patches": [
       {
-        "old": "css/workbench.css?v=20261202-workbench-layout\"",
-        "new": "css/workbench.css?v=20261202-workbench-priority\""
-      },
-      {
-        "old": "js/workbench.js?v=20261202-workbench-layout\"",
-        "new": "js/workbench.js?v=20261202-workbench-priority\""
+        "old": "css/workbench.css?v=20261202-workbench-priority\"",
+        "new": "css/workbench.css?v=20261202-workbench-fullsize\""
       }
     ]
   },
   "assets": {
     "css/workbench.css": {
-      "beforeSha256": "f3e5c5c61daf94fc8acaace9b813446c711b2e102d7b01d0231daef493be7c0f",
-      "afterSha256": "350c5285722083a20d00b33fd95dcd2bea5b509281f08508637518ead7d485d0"
-    },
-    "js/workbench.js": {
-      "beforeSha256": "1bd1ea98b45ee14631645f17849660f9b5ca42a10f6bb34867932ef1adb7a531",
-      "afterSha256": "9f4c450b7912da4a36b53afed4e007530c5d81a079ffb14a5535155e4c113008"
+      "beforeSha256": "350c5285722083a20d00b33fd95dcd2bea5b509281f08508637518ead7d485d0",
+      "afterSha256": "9c0d2fc6afb0516e3918e173bcdcee66c9bc04403e9b543a00d81ee13d41b830"
     }
   },
-  "htmlSha256": "365c7b04e3d3ec526f5868a6cc5a2c4c5f5a9e191adc3ed0de73f9bd83bdbb8e",
+  "htmlSha256": "0155da398a87b6a12859ca4397bff904d56f6b38cae77551e48ae30daf902ab1",
   "generatorSha256": "d54363e37380fb1a400357bb8a4e546d6ac499c29f7af73cf77f4f6480750faf"
 }

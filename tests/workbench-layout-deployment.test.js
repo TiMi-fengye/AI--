@@ -75,6 +75,13 @@ with tempfile.TemporaryDirectory(prefix='workbench-layout-release-test-') as dir
     rejected(lambda: m.load_release(source, m.rel.raw_hash(raw)))
     manifest.write_bytes(json.dumps({**record, 'assets': {**record['assets'], 'server/config.json': {}}}).encode())
     rejected(lambda: m.load_release(source, m.rel.raw_hash(manifest.read_bytes())))
+    manifest.write_bytes(json.dumps({**record, 'assets': {'js/workbench.js': record['assets']['js/workbench.js']}}).encode())
+    rejected(lambda: m.load_release(source, m.rel.raw_hash(manifest.read_bytes())))
+    manifest.write_bytes(json.dumps({**record, 'assets': {'css/workbench.css': record['assets']['css/workbench.css']}}).encode())
+    styles, frozen = m.load_release(source, m.rel.raw_hash(manifest.read_bytes()))
+    current, candidates = m.capture(source, styles, 71)
+    assert set(current) == set(candidates) == {'css/workbench.css', 'index.html', m.HTML}
+    m.preflight(source, styles, frozen, candidates)
 print(json.dumps(True))
 `), true);
 });
@@ -86,10 +93,12 @@ with tempfile.TemporaryDirectory(prefix='workbench-layout-publish-test-') as dir
     m.rel.HOLD = root / 'hold'
     backup = root / 'backup'
     backup.mkdir()
-    current = {name: ('original ' + name).encode() for name in m.FILES}
-    candidates = {name: ('candidate ' + name).encode() for name in m.FILES}
+    files = [name for name in m.FILES if not styles_only or name != 'js/workbench.js']
+    current = {name: ('original ' + name).encode() for name in files}
+    candidates = {name: ('candidate ' + name).encode() for name in files}
     for name, content in current.items():
         write(m.APP, name, content)
+    existing_script = write(m.APP, 'js/workbench.js', b'untouched JavaScript') if styles_only else None
     config = write(m.APP, 'server/config.json', b'synthetic private settings')
     events = []
 
@@ -111,7 +120,7 @@ with tempfile.TemporaryDirectory(prefix='workbench-layout-publish-test-') as dir
         if route == '/' + m.quote(m.HTML):
             return 404, b''
         name = route[1:]
-        assert name in m.PUBLIC
+        assert name in current and name in m.PUBLIC
         return 200, b'wrong HTTP response' if fail and name == 'index.html' else (m.APP / name).read_bytes()
 
     m.helper.run = m.resume.helper.run = forbidden
@@ -126,11 +135,15 @@ with tempfile.TemporaryDirectory(prefix='workbench-layout-publish-test-') as dir
     try:
         result = m.publish(current, candidates, 71, '123', 'enabled-active', backup)
         assert not fail and result['status'] == 'WORKBENCH_LAYOUT_OK' and result['serviceRestarted'] is False
+        assert result['installedFiles'] == files
     except m.Refused:
         assert fail
     assert (backup / 'WORKBENCH_LAYOUT_OK').exists() == (not fail)
     assert (backup / 'APPLICATION_ROLLED_BACK').exists() == fail
     assert config.read_bytes() == b'synthetic private settings'
+    if existing_script:
+        assert existing_script.read_bytes() == b'untouched JavaScript'
+        assert not (backup / 'previous-public-code/js/workbench.js').exists()
     for name, content in (current if fail else candidates).items():
         assert (m.APP / name).read_bytes() == content
         assert (backup / 'previous-public-code' / name).read_bytes() == current[name]
@@ -140,6 +153,13 @@ with tempfile.TemporaryDirectory(prefix='workbench-layout-publish-test-') as dir
 test('layout publishes assets before the index and restores all previous files if live response validation fails', () => {
   const files = ['css/workbench.css', 'js/workbench.js', 'index.html', '人力资源管理系统开发架构.html'];
   const replacement = files.map(name => [name, true]);
-  assert.deepEqual(invoke(model + '\nfail = False\n' + publish), replacement);
-  assert.deepEqual(invoke(model + '\nfail = True\n' + publish), [...replacement, ...files.toReversed().map(name => [name, false])]);
+  assert.deepEqual(invoke(model + '\nstyles_only = False\nfail = False\n' + publish), replacement);
+  assert.deepEqual(invoke(model + '\nstyles_only = False\nfail = True\n' + publish), [...replacement, ...files.toReversed().map(name => [name, false])]);
+});
+
+test('a CSS-only layout release never replaces, backs up, or rolls back the existing script', () => {
+  const files = ['css/workbench.css', 'index.html', '人力资源管理系统开发架构.html'];
+  const replacement = files.map(name => [name, true]);
+  assert.deepEqual(invoke(model + '\nstyles_only = True\nfail = False\n' + publish), replacement);
+  assert.deepEqual(invoke(model + '\nstyles_only = True\nfail = True\n' + publish), [...replacement, ...files.toReversed().map(name => [name, false])]);
 });
