@@ -126,8 +126,14 @@ with tempfile.TemporaryDirectory(prefix='hr-training-activation-test-') as folde
     def health(port):
         assert port == 18080 and state['active']
         events.append('health')
-        if failure and state['config'].raw == candidate:
+        if failure == 'health' and state['config'].raw == candidate:
             raise m.Refused('synthetic post-restart failure')
+
+    def external():
+        assert state['active'] and state['lock']
+        events.append('https')
+        if state['config'].raw == candidate:
+            raise m.Refused('synthetic public TLS failure')
 
     m.rel.MaintenanceLock = lock
     m.rel.timer_state = lambda: {'active': 'active', 'enabled': 'enabled'}
@@ -141,10 +147,11 @@ with tempfile.TemporaryDirectory(prefix='hr-training-activation-test-') as folde
     m.replace_config = replace
     m.health = health
     try:
-        m.apply(70, 71, original, candidate, m.rel.timer_state(), '100', 18080)
+        options = {'external_check': external, 'receipt': 'HR_RECRUITMENT'} if failure == 'https' else {}
+        m.apply(70, 71, original, candidate, m.rel.timer_state(), '100', 18080, **options)
         assert not failure
     except m.Refused as error:
-        assert failure and str(error) == 'HR_TRAINING_ROLLED_BACK'
+        assert failure and str(error) == options.get('receipt', 'HR_TRAINING') + '_ROLLED_BACK'
 
     assert state['active'] and not state['lock']
     assert read_config(70).raw == (original.raw if failure else candidate)
@@ -160,7 +167,13 @@ test('training activation backs up configuration, restarts, and verifies the exi
 });
 
 test('failed training activation restores a service-owned configuration and starts the previous settings', () => {
-  assert.deepEqual(JSON.parse(invoke('owner = 70\nfailure = True\n' + publish)), [
+  assert.deepEqual(JSON.parse(invoke("owner = 70\nfailure = 'health'\n" + publish)), [
     'reviewed', 'backup', 'stop', 'replace', 'start', 'health', 'stop', 'replace', 'start', 'health', 'reviewed'
+  ]);
+});
+
+test('the shared activation flow checks HTTPS before mutation and after restart and restores locally on HTTPS failure', () => {
+  assert.deepEqual(JSON.parse(invoke("owner = 70\nfailure = 'https'\n" + publish)), [
+    'reviewed', 'https', 'backup', 'stop', 'replace', 'start', 'health', 'reviewed', 'https', 'stop', 'replace', 'start', 'health', 'reviewed'
   ]);
 });

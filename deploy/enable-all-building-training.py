@@ -77,10 +77,14 @@ def activation(raw):
     return (json.dumps(config, ensure_ascii=True, allow_nan=False, indent=2) + '\n').encode('utf-8')
 
 
-def verified_release(gid):
+def reviewed_manifest():
     raw = rel.regular_file(MANIFEST).read_bytes()
     require(rel.raw_hash(raw) == RELEASE_DIGEST, 'Reviewed release manifest differs')
-    manifest = json.loads(raw, object_pairs_hook=base.unique_object)
+    return json.loads(raw, object_pairs_hook=base.unique_object)
+
+
+def verified_release(gid):
+    manifest = reviewed_manifest()
     for folder in (APP, APP / 'server', APP / 'js'):
         rel.protected_source(folder, gid, directory=True)
     for name in ASSETS:
@@ -92,13 +96,14 @@ def verified_release(gid):
     require(rel.canonical_hash(server.read_bytes()) == manifest['patched']['server/server.js']['afterSha256'], 'Installed server differs')
 
 
-def runtime():
+def runtime(recruitment_enabled=False):
     require(helper.system_value('User') == OWNER and helper.system_value('ActiveState') == 'active', 'Expected active hrsystem service')
     pid = helper.system_value('MainPID')
     require(re.fullmatch(r'[1-9][0-9]*', pid), 'Service process unavailable')
     environment = rel.service_environment()
     require(helper.system_value('MainPID') == pid, 'Service process changed')
-    require(environment.get('HR_TRAINING_ENABLED', 'true') == 'true' and environment.get('HR_RECRUITMENT_ENABLED', 'false') == 'false'
+    recruitment = 'true' if recruitment_enabled else 'false'
+    require(environment.get('HR_TRAINING_ENABLED', 'true') == 'true' and environment.get('HR_RECRUITMENT_ENABLED', recruitment) == recruitment
             and 'HR_DEVELOPMENT_PILOT_BUILDINGS' not in environment, 'Conflicting service feature override')
     return pid, environment.get('HR_PORT')
 
@@ -115,11 +120,11 @@ def health(port):
     require(all(helper.get(origin, route)[0] == 401 for route in ROUTES), 'Anonymous API authorization check failed')
 
 
-def backup_config(original):
+def backup_config(original, label='training'):
     parent = helper.checked_path(BACKUPS, 'dir')
     info = parent.stat()
     require(info.st_uid == 0 and info.st_gid == 0 and stat.S_IMODE(info.st_mode) == 0o700, 'Private backup directory is required')
-    prefix = datetime.datetime.now().strftime('%Y-%m-%d-training-activation-%H%M%S-')
+    prefix = datetime.datetime.now().strftime('%Y-%m-%d-' + label + '-activation-%H%M%S-')
     folder = pathlib.Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
     target = folder / 'config.json'
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -153,9 +158,9 @@ def replace_config(uid, expected, raw, attempts):
         pending.unlink(missing_ok=True)
 
 
-def verify(uid, gid, expected, timer, port):
+def verify(uid, gid, expected, timer, port, runtime_check):
     health(port)
-    pid, override = runtime()
+    pid, override = runtime_check()
     require(service_port(expected, override) == port and read_config(uid) == expected, 'Service configuration changed after restart')
     require(rel.timer_state() == timer, 'Daily backup schedule changed')
     base.require_absent(rel.HOLD)
@@ -163,21 +168,27 @@ def verify(uid, gid, expected, timer, port):
     return pid
 
 
-def apply(uid, gid, original, candidate, timer, pid, port):
+def apply(uid, gid, original, candidate, timer, pid, port, *, runtime_check=None, external_check=None, backup=None, receipt='HR_TRAINING'):
     attempts = []
+    runtime_check = runtime_check or runtime
+    backup = backup or backup_config
     with rel.MaintenanceLock(BACKUP_LOCK):
         base.require_absent(rel.HOLD)
-        current_pid, override = runtime()
+        current_pid, override = runtime_check()
         require(current_pid == pid and service_port(original, override) == port and rel.timer_state() == timer
                 and read_config(uid) == original, 'Live configuration changed during review')
         verified_release(gid)
-        backup_config(original)
+        if external_check:
+            external_check()
+        backup(original)
         try:
             helper.run(['systemctl', 'stop', SERVICE])
             require(helper.system_value('ActiveState') == 'inactive', 'Service did not stop')
             installed = replace_config(uid, original, candidate, attempts)
             helper.run(['systemctl', 'start', SERVICE])
-            require(verify(uid, gid, installed, timer, port) != pid, 'Service process did not restart')
+            require(verify(uid, gid, installed, timer, port, runtime_check) != pid, 'Service process did not restart')
+            if external_check:
+                external_check()
         except (Exception, KeyboardInterrupt):
             try:
                 observed = read_config(uid)
@@ -188,10 +199,10 @@ def apply(uid, gid, original, candidate, timer, pid, port):
                     require(helper.system_value('ActiveState') == 'inactive', 'Service did not stop for rollback')
                     restored = replace_config(uid, observed, original.raw, [])
                 helper.run(['systemctl', 'start', SERVICE])
-                verify(uid, gid, restored, timer, port)
+                verify(uid, gid, restored, timer, port, runtime_check)
             except (Exception, KeyboardInterrupt) as recovery:
-                raise Refused('HR_TRAINING_ROLLBACK_NEEDS_ATTENTION') from recovery
-            raise Refused('HR_TRAINING_ROLLED_BACK')
+                raise Refused(receipt + '_ROLLBACK_NEEDS_ATTENTION') from recovery
+            raise Refused(receipt + '_ROLLED_BACK')
 
 
 def main():
