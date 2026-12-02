@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "index": {
+    "beforeSha256": "163c1543f655c0a9471034326cbe6984c5ca1d964b882700924a3d18b8c14606",
+    "afterSha256": "37c1662573d62342f1609d599453a09227ffcbb02eebab9bb8a0968deb226bef",
+    "patches": [
+      {
+        "old": "css/workbench.css?v=20261202-workbench\"",
+        "new": "css/workbench.css?v=20261202-workbench-layout\""
+      },
+      {
+        "old": "js/workbench.js?v=20261202-workbench\"",
+        "new": "js/workbench.js?v=20261202-workbench-layout\""
+      }
+    ]
+  },
+  "assets": {
+    "css/workbench.css": {
+      "beforeSha256": "bf611f6928c2ac57eb5c219cc785c59cd0735d567bdbede5d0da216f4bc2e429",
+      "afterSha256": "f3e5c5c61daf94fc8acaace9b813446c711b2e102d7b01d0231daef493be7c0f"
+    },
+    "js/workbench.js": {
+      "beforeSha256": "8622c41ec32f2d2606fa45cf8443e5453996de9cc0c52e7dae8c1b3534ffc53a",
+      "afterSha256": "1bd1ea98b45ee14631645f17849660f9b5ca42a10f6bb34867932ef1adb7a531"
+    }
+  },
+  "htmlSha256": "5d937963038bd464437d76098cdce05f9ff9fc7ca69925cb8d9289c804b2d4d0",
+  "generatorSha256": "d54363e37380fb1a400357bb8a4e546d6ac499c29f7af73cf77f4f6480750faf"
+}

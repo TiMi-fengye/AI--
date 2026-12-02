@@ -141,3 +141,21 @@ test('late feature availability refreshes only the mounted module cards and pres
   assert.equal(f.refreshModules([recruitment]), false);
   assert.equal(f.container.firstElementChild, accountView);
 });
+
+test('workbench groups authorized modules once and places shortcuts first in reading order', () => {
+  const f = fixture('user', 2);
+  const profile = { page: 'profile', label: '我的资料', icon: '👤' };
+  const attendance = { page: 'attendance', label: '考勤管理', icon: '⏰' };
+  const report = { page: 'dashboard', label: '数据看板', icon: '📊' };
+  f.render([attendance, profile]);
+  const layout = find(f.container, node => node.className?.startsWith('workbench-body'));
+  assert.equal(layout.firstElementChild.className, 'workbench-shortcuts');
+  const nav = find(layout, node => node.tag === 'nav');
+  assert.deepEqual(nav.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用']);
+  assert.deepEqual(nav.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance']]);
+  assert.equal(f.card('dashboard'), undefined);
+
+  f.refreshModules([profile, report, attendance]);
+  assert.deepEqual(nav.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用', '报表与系统']);
+  assert.deepEqual(nav.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance'], ['dashboard']]);
+});

@@ -1,18 +1,10 @@
 /** 工作台复用原有模块导航和审批权限。 */
 const Workbench = (() => {
-  const moduleHints = {
-    profile: '查看和维护本人档案',
-    dashboard: '查看人员、考勤与费用概览',
-    employees: '查找和维护人员档案',
-    recruitment: '查看招聘需求和进度',
-    training: '查看培训与完成情况',
-    attendance: '查看考勤相关事务',
-    performance: '查看绩效记录',
-    cost: '查看费用结算',
-    org: '查看和维护组织结构',
-    ai: '查询授权数据，生成周期报表',
-    admin: '管理账号、权限与系统配置'
-  };
+  const moduleGroups = [
+    { id: 'people', title: '人员与组织', pages: ['profile', 'employees', 'recruitment', 'training', 'org'] },
+    { id: 'operations', title: '考勤、绩效与费用', pages: ['attendance', 'performance', 'cost'] },
+    { id: 'management', title: '报表与系统', pages: ['dashboard', 'ai', 'admin'] }
+  ];
   const views = new WeakMap();
 
   function element(tag, className, text) {
@@ -22,30 +14,33 @@ const Workbench = (() => {
     return node;
   }
 
-  function linkCard(item, navigate) {
+  function linkRow(item, navigate) {
     const node = element('button', 'workbench-link');
     node.type = 'button';
     node.dataset.page = item.page;
     const icon = element('span', 'workbench-link-icon', item.icon);
     const detail = element('span', 'workbench-link-detail');
-    const arrow = element('span', 'workbench-link-arrow', '→');
+    const arrow = element('span', 'workbench-link-arrow', '›');
     icon.setAttribute('aria-hidden', 'true');
     arrow.setAttribute('aria-hidden', 'true');
     detail.append(element('span', 'workbench-link-label', item.label));
-    if (item.hint) detail.append(element('span', 'workbench-link-hint', item.hint));
+    if (item.hint) {
+      const className = item.attention ? 'workbench-link-hint workbench-link-attention' : 'workbench-link-hint';
+      detail.append(element('span', className, item.hint));
+    }
     node.append(icon, detail, arrow);
     node.addEventListener('click', () => navigate(item.page));
     return node;
   }
 
-  function cardSection(title, headingId) {
-    const node = element('section', 'workbench-section');
+  function linkSection(title, headingId, className) {
+    const node = element('section', className);
     const heading = element('h3', 'workbench-section-title', title);
     heading.id = headingId;
     node.setAttribute('aria-labelledby', headingId);
-    const grid = element('div', 'workbench-grid');
-    node.append(heading, grid);
-    return { node, grid };
+    const list = element('div', 'workbench-links');
+    node.append(heading, list);
+    return { node, list };
   }
 
   function approvalCount(pending, service) {
@@ -62,14 +57,11 @@ const Workbench = (() => {
   }
 
   function pendingHint(records, service, manager, employeeId) {
-    if (!manager && !employeeId) return '';
+    if (!manager && !employeeId) return {};
     const pending = records.filter(record => record?.status === 'pending');
-    if (!manager) {
-      const own = pending.filter(record => Number(record.employeeId) === employeeId).length;
-      return '我的待审 ' + own + ' 条';
-    }
-    const count = approvalCount(pending, service);
-    return count === null ? '' : '待我审批 ' + count + ' 条';
+    const count = manager ? approvalCount(pending, service) : pending.filter(record => Number(record.employeeId) === employeeId).length;
+    if (count === null) return {};
+    return { hint: (manager ? '待我审批 ' : '我的待审 ') + count + ' 条', attention: count > 0 };
   }
 
   function personalActions(account, canAccess) {
@@ -80,11 +72,11 @@ const Workbench = (() => {
     const items = [];
     if (canAccess('leave')) items.push({
       page: 'leave', icon: '📋', label: regional ? '请假审批' : '请假申请',
-      hint: pendingHint(Store.getLeaveRequests(), typeof Leave === 'undefined' ? null : Leave, manager, employeeId)
+      ...pendingHint(Store.getLeaveRequests(), typeof Leave === 'undefined' ? null : Leave, manager, employeeId)
     });
     if (canAccess('overtime')) items.push({
       page: 'overtime', icon: '⏰', label: regional ? '加班审批' : '加班申请',
-      hint: pendingHint(Store.getOvertime(), typeof Overtime === 'undefined' ? null : Overtime, manager, employeeId)
+      ...pendingHint(Store.getOvertime(), typeof Overtime === 'undefined' ? null : Overtime, manager, employeeId)
     });
     if (employeeId && canAccess('hours')) items.push({ page: 'hours', icon: '⏱️', label: '我的小时数', hint: '查看已批准时长和调休余额' });
     return items;
@@ -94,11 +86,28 @@ const Workbench = (() => {
     const root = container.firstElementChild;
     const view = root && views.get(root);
     if (!view) return false;
-    const { grid, navigate } = view;
-    const focusedPage = grid.contains(document.activeElement) ? document.activeElement.dataset.page : null;
-    const cards = modules.map(item => linkCard({ ...item, hint: moduleHints[item.page] }, navigate));
-    grid.replaceChildren(...cards);
-    if (focusedPage) cards.find(card => card.dataset.page === focusedPage)?.focus({ preventScroll: true });
+    const { nav, navigate } = view;
+    const focusedPage = nav.contains(document.activeElement) ? document.activeElement.dataset.page : null;
+    const links = new Map();
+    const grouped = moduleGroups.map(() => []);
+    for (const item of modules) {
+      const index = moduleGroups.findIndex(group => group.pages.includes(item.page));
+      grouped[index === -1 ? moduleGroups.length - 1 : index].push(item);
+    }
+    const sections = [];
+    for (const [index, group] of moduleGroups.entries()) {
+      if (!grouped[index].length) continue;
+      const section = linkSection(group.title, 'workbenchGroup-' + group.id, 'workbench-group');
+      for (const item of grouped[index]) {
+        const row = linkRow(item, navigate);
+        links.set(item.page, row);
+        section.list.append(row);
+      }
+      sections.push(section.node);
+    }
+    nav.replaceChildren(...sections);
+    nav.hidden = sections.length === 0;
+    if (focusedPage) links.get(focusedPage)?.focus({ preventScroll: true });
     return true;
   }
 
@@ -107,19 +116,20 @@ const Workbench = (() => {
     root.id = 'hrWorkbench';
     const welcome = element('header', 'workbench-welcome');
     const greeting = element('h2', 'workbench-greeting', account.name ? '你好，' + account.name : '你好');
-    welcome.append(greeting, element('span', 'workbench-role', roleLabel));
-    root.append(welcome);
+    welcome.append(greeting, element('p', 'workbench-role', roleLabel));
 
     const shortcuts = personalActions(account, canAccess);
+    const body = element('div', shortcuts.length ? 'workbench-body workbench-with-shortcuts' : 'workbench-body');
     if (shortcuts.length) {
-      const section = cardSection('快捷办理', 'workbenchShortcutsHeading');
-      section.grid.append(...shortcuts.map(item => linkCard(item, navigate)));
-      root.append(section.node);
+      const section = linkSection('快捷办理', 'workbenchShortcutsHeading', 'workbench-shortcuts');
+      section.list.append(...shortcuts.map(item => linkRow(item, navigate)));
+      body.append(section.node);
     }
-
-    const section = cardSection('功能入口', 'workbenchModulesHeading');
-    root.append(section.node);
-    views.set(root, { grid: section.grid, navigate });
+    const nav = element('nav', 'workbench-modules');
+    nav.setAttribute('aria-label', '功能入口');
+    body.append(nav);
+    root.append(welcome, body);
+    views.set(root, { nav, navigate });
     container.replaceChildren(root);
     refreshModules(container, modules);
   }
