@@ -96,11 +96,14 @@ def create_site_variants(raw):
     plain = re.sub(r'(?m)#.*$', '', text)
     require(re.fullmatch(r'\s*server\s*\{.*\}\s*', plain, flags=re.S) is not None and
             len(re.findall(r'\bserver\s*\{', plain)) == 1, 'Expected one stand-alone HTTP HR server block')
-    listeners = re.findall(r'(?m)^\s*listen\s+([^;]+);', plain)
-    require('80' in listeners and len(listeners) == len(set(listeners)) and
-            set(listeners) <= {'80', '[::]:80'}, 'Unexpected HR HTTP listen directives')
+    listeners = [value.split() for value in re.findall(r'(?m)^\s*listen\s+([^;]+);', plain)]
+    endpoints = [value[0] for value in listeners if value]
+    require('80' in endpoints and len(listeners) == len(set(endpoints)) and
+            set(endpoints) <= {'80', '[::]:80'} and all(value[1:] in ([], ['default_server']) for value in listeners),
+            'Unexpected HR HTTP listen directives')
     names = re.findall(r'(?m)^\s*server_name\s+([^;]+);', plain)
-    require(names == [IP], 'Unexpected HR Nginx server name')
+    require(names == [IP] or (names == ['_'] and all(value[1:] == ['default_server'] for value in listeners)),
+            'Unexpected HR Nginx server name')
     locations = list(re.finditer(r'(?m)^([ \t]*)location[ \t]+/[ \t]*\{[ \t]*$', text))
     require(len(locations) == 1 and len(re.findall(r'\blocation\s+', plain)) == 1, 'Unexpected HR locations')
     loc = locations[0]
@@ -115,10 +118,10 @@ def create_site_variants(raw):
     require(not re.search(r'\b(?:include|rewrite|return|error_page|proxy_redirect|ssl_certificate)\s+', plain),
             'Unexpected HR HTTP directives')
     http = text[:loc.start()] + CHALLENGE + text[loc.start():]
-    tls = re.sub(r'(?m)^([ \t]*listen[ \t]+)80;', r'\g<1>443 ssl default_server;', text, count=1)
-    tls = re.sub(r'(?m)^([ \t]*listen[ \t]+)\[::\]:80;', r'\g<1>[::]:443 ssl default_server;', tls, count=1)
-    tls = re.sub(r'(?m)^([ \t]*server_name[ \t]+' + re.escape(IP) + r';[ \t]*\n)',
-                 lambda match: match[1] + CERT_OPTIONS, tls, count=1)
+    tls = re.sub(r'(?m)^([ \t]*listen[ \t]+)80(?:[ \t]+default_server)?[ \t]*;', r'\g<1>443 ssl default_server;', text, count=1)
+    tls = re.sub(r'(?m)^([ \t]*listen[ \t]+)\[::\]:80(?:[ \t]+default_server)?[ \t]*;', r'\g<1>[::]:443 ssl default_server;', tls, count=1)
+    tls = re.sub(r'(?m)^([ \t]*server_name[ \t]+)(?:' + re.escape(IP) + r'|_)[ \t]*;[ \t]*\n',
+                 lambda match: match[1] + IP + ';\n' + CERT_OPTIONS, tls, count=1)
     require(CERT_OPTIONS in tls, 'Cannot add certificate paths to the HR Nginx site')
     redirect = (text[:loc.start()] + CHALLENGE + loc[1] + 'location / {\n'
                 + loc[1] + f'    return 308 {ORIGIN}$request_uri;\n' + loc[1] + '}' + text[loc.end() + close.end():])
@@ -137,7 +140,12 @@ def system_state(unit, expected):
 
 
 def admin_dir(path, mode):
-    path.mkdir(mode=mode, exist_ok=True)
+    try:
+        path.mkdir(mode=mode)
+    except FileExistsError:
+        pass
+    else:
+        path.chmod(mode)
     info = path.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and info.st_gid == 0
             and stat.S_IMODE(info.st_mode) == mode, 'Unexpected ACME directory ownership or permissions')

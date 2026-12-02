@@ -89,6 +89,17 @@ print(json.dumps(list(cases)))
   assert.equal(refused.length, 5);
 });
 
+test('the live default IPv4 and IPv6 HTTP site gains a named TLS listener', () => {
+  const [http, both, redirect] = invoke(String.raw`
+default = raw.replace(b'listen 80;', b'listen 80 default_server;').replace(b'listen [::]:80;', b'listen [::]:80 default_server;')
+default = default.replace(b'server_name 123.56.175.4;', b'server_name _;').replace(b'$http_host;', b'$host;')
+print(json.dumps([value.decode() for value in m.create_site_variants(default)]))
+`);
+  assert.match(http, /listen 80 default_server;\s+listen \[::\]:80 default_server;\s+server_name _;/);
+  assert.match(both, /listen 443 ssl default_server;\s+listen \[::\]:443 ssl default_server;\s+server_name 123\.56\.175\.4;/);
+  assert.match(redirect, /return 308 https:\/\/123\.56\.175\.4\$request_uri;/);
+});
+
 test('HR HTTPS restores the original HTTP site when TLS health validation fails', () => {
   const events = invoke(String.raw`
 with tempfile.TemporaryDirectory(prefix='hr-ip-https-test-') as directory:
