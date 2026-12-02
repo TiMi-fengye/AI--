@@ -156,7 +156,9 @@ def connect(scheme, route, connect_ip=None):
     args = ['/usr/bin/curl', '--disable', '-fsS', '--noproxy', '*', '--max-time', '10', '-H', 'Cache-Control: no-cache']
     if connect_ip:
         args += ['--resolve', f'{IP}:{443 if scheme == "https" else 80}:{connect_ip}']
-    return run(args + [origin + route], f'{scheme.upper()} endpoint is unavailable or untrusted', 15)
+        if scheme == 'https':
+            args += ['--retry', '5', '--retry-all-errors', '--retry-delay', '1', '--retry-max-time', '8']
+    return run(args + [origin + route], f'{scheme.upper()} endpoint is unavailable or untrusted', 22)
 
 
 def health(scheme, connect_ip=None):

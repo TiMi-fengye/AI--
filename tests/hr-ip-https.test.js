@@ -89,6 +89,17 @@ print(json.dumps(list(cases)))
   assert.equal(refused.length, 5);
 });
 
+test('local HTTPS probes allow reload to settle and retain certificate verification', () => {
+  const args = invoke(String.raw`
+m.run = lambda args, failure, timeout: json.dumps(args).encode()
+print(m.connect('https', '/api/auth/status', '127.0.0.1').decode())
+`);
+  assert.ok(args.includes('--retry-all-errors'));
+  assert.ok(args.includes('123.56.175.4:443:127.0.0.1'));
+  assert.ok(args.includes('https://123.56.175.4/api/auth/status'));
+  assert.ok(!args.includes('-k') && !args.includes('--insecure'));
+});
+
 test('the live default IPv4 and IPv6 HTTP site gains a named TLS listener', () => {
   const [http, both, redirect] = invoke(String.raw`
 default = raw.replace(b'listen 80;', b'listen 80 default_server;').replace(b'listen [::]:80;', b'listen [::]:80 default_server;')
