@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "files": {
+    "server/auth-service.js": {
+      "beforeSha256": "262307ac33c0199616a1ae55e9e339f0b9dc49903fa363c4ecc0ecb484bf875d",
+      "afterSha256": "65c868427d36781ec2bd115243ed406ec4b6725818a14d5fb4f29128d85ce7c0",
+      "patches": [
+        {
+          "old": "const { AsyncLocalStorage } = require(\"node:async_hooks\");\nconst approvalWorkflow = require(\"./approval-workflow\");\nconst { createApprovalSmsSender, deliverEvent } = require(\"./approval-notifications\");\nconst scrypt = promisify(crypto.scrypt);\n",
+          "new": "const { AsyncLocalStorage } = require(\"node:async_hooks\");\nconst approvalWorkflow = require(\"./approval-workflow\");\nconst { planCompTimeImport, compTimeTotalsByEmployee, liveCompTimeTotalsByEmployee, assertNoOpeningLiveOverlap } = require(\"./comp-time-import\");\nconst { createApprovalSmsSender, deliverEvent } = require(\"./approval-notifications\");\nconst scrypt = promisify(crypto.scrypt);\n"
+        },
+        {
+          "old": "  result.overtime = clone(snapshot.overtime.filter(r => ids.has(r.employeeId)));\n  result.leaveRequests = clone(snapshot.leaveRequests.filter(r => ids.has(r.employeeId)));\n  result.revision = snapshot.revision;\n  if (user.role === \"leader\") {\n",
+          "new": "  result.overtime = clone(snapshot.overtime.filter(r => ids.has(r.employeeId)));\n  result.leaveRequests = clone(snapshot.leaveRequests.filter(r => ids.has(r.employeeId)));\n  if (Array.isArray(snapshot.compTimeHistory)) {\n    result.compTimeHistory = snapshot.compTimeHistory\n      .filter(row => ids.has(row.employeeId))\n      .map(({ employeeId, date, type, hours, note }) => ({ employeeId, date, type, hours, note: employeeId === user.employeeId ? note : \"\" }));\n  }\n  result.revision = snapshot.revision;\n  if (user.role === \"leader\") {\n"
+        },
+        {
+          "old": "function ensureBalance(snapshot) {\n  const balance = new Map();\n  for (const row of snapshot.overtime) if (row.status === \"approved\" && row.overtimeType === \"compensatory\") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) + (Number(row.hours) || 0));\n  for (const row of snapshot.leaveRequests) if (row.status === \"approved\" && row.type === \"compensatory\") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) - (Number(row.hours) || 0));\n  if ([...balance.values()].some(value => value < -0.001)) fail(400, \"已批准的调休小时数超过可用余额\");\n}\n",
+          "new": "function ensureBalance(snapshot) {\n  const balance = new Map();\n  const historyTotals = compTimeTotalsByEmployee(snapshot.compTimeHistory);\n  if (historyTotals.size) {\n    const ids = new Set(snapshot.employees.map(employee => employee.id));\n    const liveTotals = liveCompTimeTotalsByEmployee(snapshot);\n    for (const [employeeId, totals] of historyTotals) {\n      if (!ids.has(employeeId)) fail(409, \"人员仍关联历史调休记录，无法删除人员档案\");\n      const live = liveTotals.get(employeeId);\n      const remaining = totals.openingHours + totals.earnedHours - totals.usedHours + (live?.earnedHours || 0) - (live?.usedHours || 0);\n      if (!Number.isFinite(remaining) || remaining < -0.001) fail(400, \"已批准的调休小时数超过可用余额\");\n    }\n    assertNoOpeningLiveOverlap(snapshot);\n  }\n  for (const row of snapshot.overtime) if (!historyTotals.has(row.employeeId) && row.status === \"approved\" && row.overtimeType === \"compensatory\") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) + (Number(row.hours) || 0));\n  for (const row of snapshot.leaveRequests) if (!historyTotals.has(row.employeeId) && row.status === \"approved\" && row.type === \"compensatory\") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) - (Number(row.hours) || 0));\n  if ([...balance.values()].some(value => value < -0.001)) fail(400, \"已批准的调休小时数超过可用余额\");\n}\n"
+        },
+        {
+          "old": "  if (user.role === \"admin\") {\n    const next = normalizeSnapshot(incoming);\n    validateRows(next.employees, \"人员\");\n    next.employees = next.employees.map(employee => ({ ...employee, ...profileData(employee, [\"employeeNo\"]) }));\n",
+          "new": "  if (user.role === \"admin\") {\n    const next = normalizeSnapshot(incoming);\n    delete next.compTimeHistory;\n    if (Array.isArray(current.compTimeHistory)) next.compTimeHistory = current.compTimeHistory;\n    validateRows(next.employees, \"人员\");\n    next.employees = next.employees.map(employee => ({ ...employee, ...profileData(employee, [\"employeeNo\"]) }));\n"
+        },
+        {
+          "old": "      const approvalMatch = /^\\/api\\/approvals\\/(overtime|leaveRequests)\\/([1-9][0-9]*)$/.exec(url);\n      const retryMatch = /^\\/api\\/approvals\\/notifications\\/([a-f0-9-]{36})\\/retry$/.exec(url);\n      if (approvalMatch && req.method === \"POST\") {\n        requireUser(req);\n        const body = await readJson(req, 4096);\n",
+          "new": "      const approvalMatch = /^\\/api\\/approvals\\/(overtime|leaveRequests)\\/([1-9][0-9]*)$/.exec(url);\n      const retryMatch = /^\\/api\\/approvals\\/notifications\\/([a-f0-9-]{36})\\/retry$/.exec(url);\n      const compTimePreview = url === \"/api/auth/comp-time-import/preview\";\n      if ((compTimePreview || url === \"/api/auth/comp-time-import\") && req.method === \"POST\") {\n        requireAdmin(req);\n        const body = await readJson(req, 5 * 1024 * 1024);\n        const result = await serialized(async () => {\n          const actor = requireAdmin(req);\n          const snapshot = normalizeSnapshot(await readSnapshot());\n          if (!compTimePreview && (!body || !Number.isSafeInteger(body.revision) || body.revision !== snapshot.revision)) {\n            fail(409, \"人员或调休数据已更新，请重新预览\");\n          }\n          const plan = planCompTimeImport(snapshot, body && body.rows);\n          if (compTimePreview) return { revision: snapshot.revision, rows: plan.rows, people: plan.people };\n          if (plan.rows.some(row => row.status === \"error\")) fail(400, \"请修正预览中的异常行后重新导入\");\n          const imported = plan.newEntries.length;\n          const duplicates = plan.rows.filter(row => row.status === \"duplicate\").length;\n          if (imported) {\n            const importedAt = new Date().toISOString();\n            const entries = plan.newEntries.map(entry => ({ ...entry, importedAt, importedBy: actor.username }));\n            snapshot.compTimeHistory = [...(snapshot.compTimeHistory || []), ...entries];\n            snapshot.revision++;\n            writable();\n            await writeSnapshot(snapshot);\n          }\n          return { revision: snapshot.revision, imported, duplicates };\n        });\n        sendJson(res, 200, { ok: true, ...result });\n      } else if (approvalMatch && req.method === \"POST\") {\n        requireUser(req);\n        const body = await readJson(req, 4096);\n"
+        }
+      ]
+    },
+    "js/attendance.js": {
+      "beforeSha256": "f45a10c0c571361e8d13ec984c13546d4c8ffc1e9254c234595970b0d2e4a271",
+      "afterSha256": "d4c473c17451b06e71c98eb1df823fe91fc74cf5d2cfca7e93786e5fdbebd2bd",
+      "patches": [
+        {
+          "old": "    var tabs=this._tabs();\n    if (!tabs.some(function(tab) { return tab[0]===Attendance._activeTab; })) this._activeTab=tabs[0][0];\n    container.innerHTML=(regular && (!this._isRegionalManager() || this._getMyEmployeeId())?'<div style=\"display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;\"><button class=\"btn btn-primary\" onclick=\"Attendance.otShowAddModal()\">+ 加班申请</button><button class=\"btn btn-outline\" onclick=\"Attendance.lvShowApplyModal()\">+ 请假申请</button></div>':'')+\n      '<div role=\"tablist\" aria-label=\"考勤管理\" style=\"display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:20px;\">'+\n      tabs.map(function(tab) { return '<button type=\"button\" role=\"tab\" aria-selected=\"'+(tab[0]===Attendance._activeTab)+'\" class=\"btn '+(tab[0]===Attendance._activeTab?'btn-primary':'btn-outline')+'\" onclick=\"Attendance._switchTo(\\''+tab[0]+'\\')\">'+tab[1]+'</button>'; }).join('')+'</div><div id=\"attSubContent\"></div>';\n    this._renderActiveTab();\n  },\n  _switchTo(tab) {\n",
+          "new": "    var tabs=this._tabs();\n    if (!tabs.some(function(tab) { return tab[0]===Attendance._activeTab; })) this._activeTab=tabs[0][0];\n    container.innerHTML=(Auth.isAdmin() && typeof CompTimeImport!=='undefined'?'<div style=\"margin-bottom:18px;\"><button class=\"btn btn-outline\" onclick=\"Attendance.showCompTimeImport()\">历史调休数据导入</button></div>':'')+(regular && (!this._isRegionalManager() || this._getMyEmployeeId())?'<div style=\"display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;\"><button class=\"btn btn-primary\" onclick=\"Attendance.otShowAddModal()\">+ 加班申请</button><button class=\"btn btn-outline\" onclick=\"Attendance.lvShowApplyModal()\">+ 请假申请</button></div>':'')+\n      '<div role=\"tablist\" aria-label=\"考勤管理\" style=\"display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:20px;\">'+\n      tabs.map(function(tab) { return '<button type=\"button\" role=\"tab\" aria-selected=\"'+(tab[0]===Attendance._activeTab)+'\" class=\"btn '+(tab[0]===Attendance._activeTab?'btn-primary':'btn-outline')+'\" onclick=\"Attendance._switchTo(\\''+tab[0]+'\\')\">'+tab[1]+'</button>'; }).join('')+'</div><div id=\"attSubContent\"></div>';\n    this._renderActiveTab();\n  },\n  showCompTimeImport() {\n    if(!Auth.isAdmin()||typeof CompTimeImport==='undefined') { this._deny(); return; }\n    CompTimeImport.show();\n  },\n  _switchTo(tab) {\n"
+        }
+      ]
+    },
+    "js/my-hours.js": {
+      "beforeSha256": "3275c58f37e126f27a53526c8ff569eae4792723e750f3f0b68fc1540d70306f",
+      "afterSha256": "fa09d50ccdfb51c61cc25a4feac97f969a02a0756430c85326aabedfc089434b",
+      "patches": [
+        {
+          "old": "    var feeHours = overtime.filter(function (record) { return !Store.isCompensatoryOvertime(record); }).reduce(function (sum, record) { return sum + (Number(record.hours) || 0); }, 0);\n    var balance = Store.getTimeBalance(employee.id);\n    return {\n      totalHours: feeHours + (Number(balance.overtimeHours) || 0),\n",
+          "new": "    var feeHours = overtime.filter(function (record) { return !Store.isCompensatoryOvertime(record); }).reduce(function (sum, record) { return sum + (Number(record.hours) || 0); }, 0);\n    var balance = Store.getTimeBalance(employee.id);\n    var history = Store.getCompTimeHistory(employee.id);\n    return {\n      totalHours: feeHours + (Number(balance.overtimeHours) || 0),\n"
+        },
+        {
+          "old": "      overtimeHours: Number(balance.overtimeHours) || 0,\n      usedHours: Number(balance.compensatoryHours) || 0,\n      remainingHours: Number(balance.remainingHours) || 0\n    };\n  },\n",
+          "new": "      overtimeHours: Number(balance.overtimeHours) || 0,\n      usedHours: Number(balance.compensatoryHours) || 0,\n      remainingHours: Number(balance.remainingHours) || 0,\n      ...(balance.openingHours === undefined ? {} : { openingHours: balance.openingHours }),\n      ...(history.length ? { history } : {})\n    };\n  },\n"
+        },
+        {
+          "old": "      ['剩余调休时长', summary.remainingHours, 'success']\n    ];\n    container.innerHTML = '<div class=\"card\"><div class=\"card-header\"><h3>我的小时数</h3><span style=\"font-size:12px;color:var(--text-light);\">仅统计已批准记录</span></div><div class=\"card-body\">' +\n      '<div class=\"stats-grid\" style=\"grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:0;\">' +\n      cards.map(function (card) { return '<div class=\"stat-card ' + card[2] + '\"><div class=\"stat-label\">' + card[0] + '</div><div class=\"stat-value\">' + card[1].toFixed(1) + 'h</div></div>'; }).join('') + '</div></div></div>';\n  }\n};\n",
+          "new": "      ['剩余调休时长', summary.remainingHours, 'success']\n    ];\n    if (summary.openingHours !== undefined) cards.splice(3, 0, ['期初调休余额', summary.openingHours, 'info']);\n    var history = summary.history || [];\n    var precision = history.length ? 2 : 1;\n    container.innerHTML = '<div class=\"card\"><div class=\"card-header\"><h3>我的小时数</h3><span style=\"font-size:12px;color:var(--text-light);\">' +\n      (history.length ? '统计已批准记录和已入账历史小时数' : '仅统计已批准记录') + '</span></div><div class=\"card-body\">' +\n      '<div class=\"stats-grid\" style=\"grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:0;\">' +\n      cards.map(function (card) { return '<div class=\"stat-card ' + card[2] + '\"><div class=\"stat-label\">' + card[0] + '</div><div class=\"stat-value\">' + card[1].toFixed(precision) + 'h</div></div>'; }).join('') + '</div></div></div>' +\n      this.renderHistory(history);\n  },\n\n  renderHistory(history) {\n    if (!history.length) return '';\n    const labels = { opening: '期初余额', earned: '获得调休', used: '使用调休' };\n    const escape = value => String(value ?? '').replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[char]));\n    const rows = history.slice().sort((a, b) => b.date.localeCompare(a.date)).map(row => {\n      const treatment = row.type === 'opening' ? '余额截止日' : row.counted ? '计入当前余额' : '已含在期初余额';\n      return '<tr><td>' + escape(row.date) + '</td><td>' + labels[row.type] + '</td><td>' + Number(row.hours).toFixed(2) + '</td><td>' + treatment + '</td><td>' + escape(row.note) + '</td></tr>';\n    });\n    return '<div class=\"card\"><div class=\"card-header\"><h3>历史调休记录</h3></div><div class=\"card-body\">' +\n      '<div class=\"table-responsive\"><table><thead><tr><th scope=\"col\">日期</th><th scope=\"col\">类型</th><th scope=\"col\">小时数</th><th scope=\"col\">余额处理</th><th scope=\"col\">备注</th></tr></thead><tbody>' +\n      rows.join('') + '</tbody></table></div></div></div>';\n  }\n};\n"
+        }
+      ]
+    },
+    "js/store.js": {
+      "beforeSha256": "4a131cc48ffff74d072bc34527aacc1e9cdb0f71186c601b2b09e8f37141a891",
+      "afterSha256": "a0f6a20e2e5b74cd4a9568bd834e735959d7752bee7dc5ce97286bb87ed243c2",
+      "patches": [
+        {
+          "old": "  _snapshotLoadSequence: 0,\n  _lastServerSnapshot: null,\n  _data: Object.create(null),\n  _memoryOnly: false,\n",
+          "new": "  _snapshotLoadSequence: 0,\n  _lastServerSnapshot: null,\n  _compTimeHistory: [],\n  _data: Object.create(null),\n  _memoryOnly: false,\n"
+        },
+        {
+          "old": "          if (!response.ok || data.ok === false || data.status === 'error') throw new Error(data.message || '保存失败，请重试');\n          if (data.user && typeof Auth !== 'undefined') { Auth._user = data.user; Auth._updateUI(); }\n          this._lastServerSnapshot = snapshot;\n          if (data.revision != null) this._revision = data.revision;\n          this._syncedVersion = version;\n",
+          "new": "          if (!response.ok || data.ok === false || data.status === 'error') throw new Error(data.message || '保存失败，请重试');\n          if (data.user && typeof Auth !== 'undefined') { Auth._user = data.user; Auth._updateUI(); }\n          this._lastServerSnapshot = { ...snapshot, revision: data.revision ?? snapshot.revision, compTimeHistory: this._compTimeHistory };\n          if (data.revision != null) this._revision = data.revision;\n          this._syncedVersion = version;\n"
+        },
+        {
+          "old": "  _hydrate(snapshot) {\n    this._serverHydrating = true;\n    try { this.importSnapshot(snapshot); this.set('initialized', true); }\n    finally { this._serverHydrating = false; }\n  },\n",
+          "new": "  _hydrate(snapshot) {\n    this._serverHydrating = true;\n    try {\n      this.importSnapshot(snapshot);\n      this._compTimeHistory = Array.isArray(snapshot.compTimeHistory) ? snapshot.compTimeHistory : [];\n      this.set('initialized', true);\n    }\n    finally { this._serverHydrating = false; }\n  },\n"
+        },
+        {
+          "old": "    this._writeVersion = this._syncedVersion = 0;\n    this._lastServerSnapshot = null;\n    this._organizationSettings = null;\n    this._organizationPublicOnly = false;\n",
+          "new": "    this._writeVersion = this._syncedVersion = 0;\n    this._lastServerSnapshot = null;\n    this._compTimeHistory = [];\n    if (typeof CompTimeImport !== \"undefined\") CompTimeImport.reset();\n    this._organizationSettings = null;\n    this._organizationPublicOnly = false;\n"
+        },
+        {
+          "old": "  },\n\n  getTimeBalance(employeeId) {\n    var self = this;\n",
+          "new": "  },\n\n  getCompTimeHistory(employeeId) {\n    const rows = this._compTimeHistory.filter(row => employeeId == null || row.employeeId === employeeId);\n    const cutoffs = new Map(rows.filter(row => row.type === \"opening\").map(row => [row.employeeId, row.date]));\n    return rows.map(row => ({\n      ...row,\n      counted: row.type === \"opening\" || !cutoffs.has(row.employeeId) || row.date > cutoffs.get(row.employeeId)\n    }));\n  },\n\n  getTimeBalance(employeeId) {\n    var self = this;\n"
+        },
+        {
+          "old": "    var overtimeHours = ot.reduce(function(sum, o) { return sum + (parseFloat(o.hours) || 0); }, 0);\n    var compensatoryHours = leaves.reduce(function(sum, l) { return sum + (parseFloat(l.hours) || 0); }, 0);\n    return {\n      overtimeHours: parseFloat(overtimeHours.toFixed(1)),\n      compensatoryHours: parseFloat(compensatoryHours.toFixed(1)),\n      remainingHours: parseFloat(Math.max(0, overtimeHours - compensatoryHours).toFixed(1))\n    };\n  },\n",
+          "new": "    var overtimeHours = ot.reduce(function(sum, o) { return sum + (parseFloat(o.hours) || 0); }, 0);\n    var compensatoryHours = leaves.reduce(function(sum, l) { return sum + (parseFloat(l.hours) || 0); }, 0);\n    const history = this.getCompTimeHistory(employeeId);\n    let openingHours = 0;\n    for (const row of history) {\n      if (!row.counted) continue;\n      if (row.type === \"opening\") openingHours += row.hours;\n      if (row.type === \"earned\") overtimeHours += row.hours;\n      if (row.type === \"used\") compensatoryHours += row.hours;\n    }\n    const precision = history.length ? 2 : 1;\n    return {\n      overtimeHours: Number(overtimeHours.toFixed(precision)),\n      compensatoryHours: Number(compensatoryHours.toFixed(precision)),\n      remainingHours: Number(Math.max(0, openingHours + overtimeHours - compensatoryHours).toFixed(precision)),\n      ...(history.some(row => row.type === \"opening\") ? { openingHours: Number(openingHours.toFixed(2)) } : {})\n    };\n  },\n"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "86462fe99db6b2075fa1add217b104b062cbe53e347b64c989965a1238263ae5",
+      "afterSha256": "b6ed5ee9c18936f363aa8033e0f493b232e2a1f5af1a0ad2617522524efbea4e",
+      "patches": [
+        {
+          "old": "js/store.js?v=20261201hr",
+          "new": "js/store.js?v=20261204-comp-time"
+        },
+        {
+          "old": "js/my-hours.js?v=20261112org",
+          "new": "js/my-hours.js?v=20261204-comp-time"
+        },
+        {
+          "old": "js/attendance.js?v=20261112org",
+          "new": "js/attendance.js?v=20261204-comp-time"
+        },
+        {
+          "old": "<script src=\"js/xlsx.full.min.js?v=20261116export\"></script>",
+          "new": "<script src=\"js/xlsx.full.min.js?v=20261116export\"></script><script src=\"js/comp-time-import.js?v=20261204-comp-time\"></script>"
+        }
+      ]
+    },
+    "js/comp-time-import.js": {
+      "beforeSha256": null,
+      "afterSha256": "08b0fb8c212c00648b2937df275a01d754baf6b731ee50a2196e3e47a96e4220"
+    },
+    "server/comp-time-import.js": {
+      "beforeSha256": null,
+      "afterSha256": "55052ded32b088a0701322d940a5231323ad520dbc542e3810bea3b05b673b60"
+    }
+  }
+}

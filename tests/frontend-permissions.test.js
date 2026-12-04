@@ -45,6 +45,7 @@ function fixture(role = 'user', employeeId = 1, buildings = []) {
       isCompensatoryOvertime: (record) => record.overtimeType === 'compensatory',
       isCompensatoryLeave: (record) => record.type === 'compensatory',
       _isOutsourced: () => false,
+      getCompTimeHistory: () => [],
       getTimeBalance: (id) => {
         const overtimeHours = overtime.filter((record) => record.employeeId === Number(id) && record.status === 'approved' && record.overtimeType === 'compensatory').reduce((sum, record) => sum + record.hours, 0);
         const compensatoryHours = leaves.filter((record) => record.employeeId === Number(id) && record.status === 'approved' && record.type === 'compensatory').reduce((sum, record) => sum + record.hours, 0);

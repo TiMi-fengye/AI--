@@ -43,6 +43,7 @@ test("real MySQL relational migration, SQL-column authority, sparse preservation
     reordered.updateLogs.reverse(); reordered.settlements.reverse();
     reordered.overtime.splice(reordered.overtime.findIndex(row => row.id === 88), 1);
     reordered.leaveRequests.reverse(); reordered.leaveRequests.splice(reordered.leaveRequests.findIndex(row => row.id === 89), 1);
+    reordered.compTimeHistory = [{ key: "synthetic-import", employeeId: 1, type: "opening", date: "2026-11-22", hours: 1.25, sourceId: "", note: "合成期初记录" }];
     await store.write(reordered); assert.deepEqual(await store.read(), reordered);
     const expected = encodeBundle(reordered);
     for (const table of ["hr_approval_history", "hr_settlement_records"]) {

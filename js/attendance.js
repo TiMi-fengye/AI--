@@ -26,10 +26,14 @@ const Attendance = {
     var regular=this._isRegular();
     var tabs=this._tabs();
     if (!tabs.some(function(tab) { return tab[0]===Attendance._activeTab; })) this._activeTab=tabs[0][0];
-    container.innerHTML=(regular && (!this._isRegionalManager() || this._getMyEmployeeId())?'<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;"><button class="btn btn-primary" onclick="Attendance.otShowAddModal()">+ 加班申请</button><button class="btn btn-outline" onclick="Attendance.lvShowApplyModal()">+ 请假申请</button></div>':'')+
+    container.innerHTML=(Auth.isAdmin() && typeof CompTimeImport!=='undefined'?'<div style="margin-bottom:18px;"><button class="btn btn-outline" onclick="Attendance.showCompTimeImport()">历史调休数据导入</button></div>':'')+(regular && (!this._isRegionalManager() || this._getMyEmployeeId())?'<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;"><button class="btn btn-primary" onclick="Attendance.otShowAddModal()">+ 加班申请</button><button class="btn btn-outline" onclick="Attendance.lvShowApplyModal()">+ 请假申请</button></div>':'')+
       '<div role="tablist" aria-label="考勤管理" style="display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:20px;">'+
       tabs.map(function(tab) { return '<button type="button" role="tab" aria-selected="'+(tab[0]===Attendance._activeTab)+'" class="btn '+(tab[0]===Attendance._activeTab?'btn-primary':'btn-outline')+'" onclick="Attendance._switchTo(\''+tab[0]+'\')">'+tab[1]+'</button>'; }).join('')+'</div><div id="attSubContent"></div>';
     this._renderActiveTab();
+  },
+  showCompTimeImport() {
+    if(!Auth.isAdmin()||typeof CompTimeImport==='undefined') { this._deny(); return; }
+    CompTimeImport.show();
   },
   _switchTo(tab) {
     var allowed=this._tabs().map(function(item) { return item[0]; });

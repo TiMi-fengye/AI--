@@ -12,6 +12,7 @@ const Store = {
   _sessionEpoch: 0,
   _snapshotLoadSequence: 0,
   _lastServerSnapshot: null,
+  _compTimeHistory: [],
   _data: Object.create(null),
   _memoryOnly: false,
   _organizationSettings: null,
@@ -236,7 +237,7 @@ const Store = {
           if (!current()) throw new Error('登录状态已变化，请重新登录后重试');
           if (!response.ok || data.ok === false || data.status === 'error') throw new Error(data.message || '保存失败，请重试');
           if (data.user && typeof Auth !== 'undefined') { Auth._user = data.user; Auth._updateUI(); }
-          this._lastServerSnapshot = snapshot;
+          this._lastServerSnapshot = { ...snapshot, revision: data.revision ?? snapshot.revision, compTimeHistory: this._compTimeHistory };
           if (data.revision != null) this._revision = data.revision;
           this._syncedVersion = version;
         }
@@ -256,7 +257,11 @@ const Store = {
 
   _hydrate(snapshot) {
     this._serverHydrating = true;
-    try { this.importSnapshot(snapshot); this.set('initialized', true); }
+    try {
+      this.importSnapshot(snapshot);
+      this._compTimeHistory = Array.isArray(snapshot.compTimeHistory) ? snapshot.compTimeHistory : [];
+      this.set('initialized', true);
+    }
     finally { this._serverHydrating = false; }
   },
   async restoreFromServer(expectedWriteVersion) {
@@ -286,6 +291,8 @@ const Store = {
     this._serverSyncTimer = null;
     this._writeVersion = this._syncedVersion = 0;
     this._lastServerSnapshot = null;
+    this._compTimeHistory = [];
+    if (typeof CompTimeImport !== "undefined") CompTimeImport.reset();
     this._organizationSettings = null;
     this._organizationPublicOnly = false;
     this._organizationLoadSequence++;
@@ -448,6 +455,15 @@ const Store = {
     return type === "shift" || type === "substitute" || type === "替班请假" || type.indexOf("替班") >= 0;
   },
 
+  getCompTimeHistory(employeeId) {
+    const rows = this._compTimeHistory.filter(row => employeeId == null || row.employeeId === employeeId);
+    const cutoffs = new Map(rows.filter(row => row.type === "opening").map(row => [row.employeeId, row.date]));
+    return rows.map(row => ({
+      ...row,
+      counted: row.type === "opening" || !cutoffs.has(row.employeeId) || row.date > cutoffs.get(row.employeeId)
+    }));
+  },
+
   getTimeBalance(employeeId) {
     var self = this;
     var ot = this.getOvertime().filter(function(o) {
@@ -458,10 +474,20 @@ const Store = {
     });
     var overtimeHours = ot.reduce(function(sum, o) { return sum + (parseFloat(o.hours) || 0); }, 0);
     var compensatoryHours = leaves.reduce(function(sum, l) { return sum + (parseFloat(l.hours) || 0); }, 0);
+    const history = this.getCompTimeHistory(employeeId);
+    let openingHours = 0;
+    for (const row of history) {
+      if (!row.counted) continue;
+      if (row.type === "opening") openingHours += row.hours;
+      if (row.type === "earned") overtimeHours += row.hours;
+      if (row.type === "used") compensatoryHours += row.hours;
+    }
+    const precision = history.length ? 2 : 1;
     return {
-      overtimeHours: parseFloat(overtimeHours.toFixed(1)),
-      compensatoryHours: parseFloat(compensatoryHours.toFixed(1)),
-      remainingHours: parseFloat(Math.max(0, overtimeHours - compensatoryHours).toFixed(1))
+      overtimeHours: Number(overtimeHours.toFixed(precision)),
+      compensatoryHours: Number(compensatoryHours.toFixed(precision)),
+      remainingHours: Number(Math.max(0, openingHours + overtimeHours - compensatoryHours).toFixed(precision)),
+      ...(history.some(row => row.type === "opening") ? { openingHours: Number(openingHours.toFixed(2)) } : {})
     };
   },
 

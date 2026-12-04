@@ -9,6 +9,7 @@ const { promisify } = require("node:util");
 const { isDeepStrictEqual } = require("node:util");
 const { AsyncLocalStorage } = require("node:async_hooks");
 const approvalWorkflow = require("./approval-workflow");
+const { planCompTimeImport, compTimeTotalsByEmployee, liveCompTimeTotalsByEmployee, assertNoOpeningLiveOverlap } = require("./comp-time-import");
 const { createApprovalSmsSender, deliverEvent } = require("./approval-notifications");
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = "hr_session";
@@ -57,6 +58,11 @@ function scopedSnapshot(input, user) {
   if (user.role === "region_manager") result.employees = result.employees.map(employee => employee.id === user.employeeId ? employee : Object.fromEntries(["id", "name", "department", "building", "region", "position"].filter(key => employee[key] !== undefined).map(key => [key, employee[key]])));
   result.overtime = clone(snapshot.overtime.filter(r => ids.has(r.employeeId)));
   result.leaveRequests = clone(snapshot.leaveRequests.filter(r => ids.has(r.employeeId)));
+  if (Array.isArray(snapshot.compTimeHistory)) {
+    result.compTimeHistory = snapshot.compTimeHistory
+      .filter(row => ids.has(row.employeeId))
+      .map(({ employeeId, date, type, hours, note }) => ({ employeeId, date, type, hours, note: employeeId === user.employeeId ? note : "" }));
+  }
   result.revision = snapshot.revision;
   if (user.role === "leader") {
     result.attendance = clone(snapshot.attendance.filter(r => ids.has(r.employeeId)));
@@ -131,8 +137,20 @@ function requestBusinessData(record, kind) {
 }
 function ensureBalance(snapshot) {
   const balance = new Map();
-  for (const row of snapshot.overtime) if (row.status === "approved" && row.overtimeType === "compensatory") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) + (Number(row.hours) || 0));
-  for (const row of snapshot.leaveRequests) if (row.status === "approved" && row.type === "compensatory") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) - (Number(row.hours) || 0));
+  const historyTotals = compTimeTotalsByEmployee(snapshot.compTimeHistory);
+  if (historyTotals.size) {
+    const ids = new Set(snapshot.employees.map(employee => employee.id));
+    const liveTotals = liveCompTimeTotalsByEmployee(snapshot);
+    for (const [employeeId, totals] of historyTotals) {
+      if (!ids.has(employeeId)) fail(409, "人员仍关联历史调休记录，无法删除人员档案");
+      const live = liveTotals.get(employeeId);
+      const remaining = totals.openingHours + totals.earnedHours - totals.usedHours + (live?.earnedHours || 0) - (live?.usedHours || 0);
+      if (!Number.isFinite(remaining) || remaining < -0.001) fail(400, "已批准的调休小时数超过可用余额");
+    }
+    assertNoOpeningLiveOverlap(snapshot);
+  }
+  for (const row of snapshot.overtime) if (!historyTotals.has(row.employeeId) && row.status === "approved" && row.overtimeType === "compensatory") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) + (Number(row.hours) || 0));
+  for (const row of snapshot.leaveRequests) if (!historyTotals.has(row.employeeId) && row.status === "approved" && row.type === "compensatory") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) - (Number(row.hours) || 0));
   if ([...balance.values()].some(value => value < -0.001)) fail(400, "已批准的调休小时数超过可用余额");
 }
 function mergeSnapshot(input, incoming, user) {
@@ -156,6 +174,8 @@ function mergeSnapshot(input, incoming, user) {
   }
   if (user.role === "admin") {
     const next = normalizeSnapshot(incoming);
+    delete next.compTimeHistory;
+    if (Array.isArray(current.compTimeHistory)) next.compTimeHistory = current.compTimeHistory;
     validateRows(next.employees, "人员");
     next.employees = next.employees.map(employee => ({ ...employee, ...profileData(employee, ["employeeNo"]) }));
     const ids = new Set(next.employees.map(e => e.id));
@@ -582,7 +602,33 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
       if (url.startsWith("/api/approvals/")) requireUser(req);
       const approvalMatch = /^\/api\/approvals\/(overtime|leaveRequests)\/([1-9][0-9]*)$/.exec(url);
       const retryMatch = /^\/api\/approvals\/notifications\/([a-f0-9-]{36})\/retry$/.exec(url);
-      if (approvalMatch && req.method === "POST") {
+      const compTimePreview = url === "/api/auth/comp-time-import/preview";
+      if ((compTimePreview || url === "/api/auth/comp-time-import") && req.method === "POST") {
+        requireAdmin(req);
+        const body = await readJson(req, 5 * 1024 * 1024);
+        const result = await serialized(async () => {
+          const actor = requireAdmin(req);
+          const snapshot = normalizeSnapshot(await readSnapshot());
+          if (!compTimePreview && (!body || !Number.isSafeInteger(body.revision) || body.revision !== snapshot.revision)) {
+            fail(409, "人员或调休数据已更新，请重新预览");
+          }
+          const plan = planCompTimeImport(snapshot, body && body.rows);
+          if (compTimePreview) return { revision: snapshot.revision, rows: plan.rows, people: plan.people };
+          if (plan.rows.some(row => row.status === "error")) fail(400, "请修正预览中的异常行后重新导入");
+          const imported = plan.newEntries.length;
+          const duplicates = plan.rows.filter(row => row.status === "duplicate").length;
+          if (imported) {
+            const importedAt = new Date().toISOString();
+            const entries = plan.newEntries.map(entry => ({ ...entry, importedAt, importedBy: actor.username }));
+            snapshot.compTimeHistory = [...(snapshot.compTimeHistory || []), ...entries];
+            snapshot.revision++;
+            writable();
+            await writeSnapshot(snapshot);
+          }
+          return { revision: snapshot.revision, imported, duplicates };
+        });
+        sendJson(res, 200, { ok: true, ...result });
+      } else if (approvalMatch && req.method === "POST") {
         requireUser(req);
         const body = await readJson(req, 4096);
         const result = await serialized(async () => {
