@@ -15,6 +15,7 @@ const scrypt = promisify(crypto.scrypt);
 const COOKIE = "hr_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const PROFILE_FIELDS = ["name", "employeeNo", "gender", "position", "company", "personAttribute", "workAttribute", "department", "status", "region", "room", "building", "phone", "email", "joinDate", "leaveDate", "aiProfile", "resumeData", "resumeName", "credentialData", "credentialName", "_resumeText"];
+const BUILDING_SUPPORT_PROFILE_FIELDS = new Set(["id", "createdAt", "updatedAt", ...PROFILE_FIELDS]);
 const COLLECTIONS = ["employees", "attendance", "leaveRequests", "overtime", "settlements", "departments", "updateLogs", "performance"];
 const PHONE = /^1[3-9]\d{9}$/;
 const ORGANIZATION_OPTIONS = {
@@ -40,11 +41,12 @@ function normalizeSnapshot(value) {
   return snapshot;
 }
 function publicUser(username, user) {
-  return { username, name: user.name || username, role: user.role, employeeId: user.employeeId || null, phone: user.phone || "", buildings: user.role === "leader" && Array.isArray(user.buildings) ? user.buildings.slice() : [], regions: user.role === "region_manager" && Array.isArray(user.regions) ? user.regions.slice() : [] };
+  return { username, name: user.name || username, role: user.role, employeeId: user.employeeId || null, phone: user.phone || "", buildings: ["leader", "building_support"].includes(user.role) && Array.isArray(user.buildings) ? user.buildings.slice() : [], regions: user.role === "region_manager" && Array.isArray(user.regions) ? user.regions.slice() : [] };
 }
 function visibleEmployees(snapshot, user) {
   if (user.role === "admin") return snapshot.employees;
   if (user.role === "leader") return snapshot.employees.filter(e => user.buildings.includes(e.building) && !!e.building);
+  if (user.role === "building_support") return snapshot.employees.filter(e => e.id === user.employeeId || (e.building && (user.buildings || []).includes(e.building)));
   if (user.role === "region_manager") return snapshot.employees.filter(e => e.id === user.employeeId || (e.region && (user.regions || []).includes(e.region)));
   return snapshot.employees.filter(e => e.id === user.employeeId);
 }
@@ -56,11 +58,12 @@ function scopedSnapshot(input, user) {
   const result = emptySnapshot();
   result.employees = clone(employees);
   if (user.role === "region_manager") result.employees = result.employees.map(employee => employee.id === user.employeeId ? employee : Object.fromEntries(["id", "name", "department", "building", "region", "position"].filter(key => employee[key] !== undefined).map(key => [key, employee[key]])));
-  result.overtime = clone(snapshot.overtime.filter(r => ids.has(r.employeeId)));
+  if (user.role === "building_support") result.employees = result.employees.map(employee => employee.id === user.employeeId ? employee : Object.fromEntries(Object.entries(employee).filter(([key]) => BUILDING_SUPPORT_PROFILE_FIELDS.has(key))));
+  result.overtime = clone(snapshot.overtime.filter(r => user.role === "building_support" ? r.employeeId === user.employeeId : ids.has(r.employeeId)));
   result.leaveRequests = clone(snapshot.leaveRequests.filter(r => ids.has(r.employeeId)));
   if (Array.isArray(snapshot.compTimeHistory)) {
     result.compTimeHistory = snapshot.compTimeHistory
-      .filter(row => ids.has(row.employeeId))
+      .filter(row => user.role === "building_support" ? row.employeeId === user.employeeId : ids.has(row.employeeId))
       .map(({ employeeId, date, type, hours, note }) => ({ employeeId, date, type, hours, note: employeeId === user.employeeId ? note : "" }));
   }
   result.revision = snapshot.revision;
@@ -153,11 +156,66 @@ function ensureBalance(snapshot) {
   for (const row of snapshot.leaveRequests) if (!historyTotals.has(row.employeeId) && row.status === "approved" && row.type === "compensatory") balance.set(row.employeeId, (balance.get(row.employeeId) || 0) - (Number(row.hours) || 0));
   if ([...balance.values()].some(value => value < -0.001)) fail(400, "已批准的调休小时数超过可用余额");
 }
+function mergeBuildingSupportSnapshot(current, incoming, user) {
+  const visible = visibleEmployees(current, user), ids = new Set(visible.map(employee => employee.id));
+  const buildings = Array.isArray(user.buildings) ? user.buildings : [];
+  validateRows(incoming.employees, "人员");
+  if (incoming.employees.length !== visible.length || incoming.employees.some(employee => !ids.has(employee.id))) fail(403, "综合岗只能编辑授权楼栋的既有人员，不能新增或删除人员");
+  const next = clone(current);
+  for (const employee of incoming.employees) {
+    const old = current.employees.find(row => row.id === employee.id);
+    if (Object.hasOwn(employee, "building") && employee.building !== old.building && (text(employee.building) || text(old.building))) fail(403, "综合岗不能迁入、迁出或变更人员楼栋");
+    if (employee.id === user.employeeId && employee.phone !== undefined && employee.phone !== old.phone) fail(403, "登录手机号请联系管理员变更");
+    for (const field of Object.keys(employee)) if (!PROFILE_FIELDS.includes(field) && field !== "id" && field !== "updatedAt" && !isDeepStrictEqual(employee[field], old[field])) fail(403, "综合岗无权修改人员的系统字段");
+    const changes = Object.fromEntries(PROFILE_FIELDS.filter(field => Object.hasOwn(employee, field) && !isDeepStrictEqual(employee[field], old[field]) && !(old[field] == null && employee[field] === "") && !(field === "building" && !text(employee[field]) && !text(old[field]))).map(field => [field, employee[field]]));
+    const cleared = {};
+    for (const field of ["resumeData", "resumeName", "credentialData", "credentialName"]) if (changes[field] === null) { cleared[field] = null; delete changes[field]; }
+    const profile = { ...profileData(changes), ...cleared };
+    if (Object.hasOwn(profile, "name") && !text(profile.name)) fail(400, "姓名不能为空");
+    if (Object.keys(profile).length) next.employees = next.employees.map(row => row.id === employee.id ? { ...row, ...profile, updatedAt: new Date().toISOString() } : row);
+  }
+  for (const key of ["attendance", "performance"]) {
+    if (incoming[key] !== undefined && (!Array.isArray(incoming[key]) || incoming[key].length)) fail(403, "综合岗无权维护考勤或绩效记录");
+  }
+  for (const key of ["overtime", "leaveRequests"]) {
+    if (incoming[key] === undefined) continue;
+    const rows = incoming[key];
+    if (!Array.isArray(rows)) fail(400, "申请记录格式无效");
+    validateRows(rows, key, key === "overtime" ? new Set(user.employeeId ? [user.employeeId] : []) : ids);
+    const oldRows = current[key], visibleOld = oldRows.filter(row => key === "overtime" ? row.employeeId === user.employeeId : ids.has(row.employeeId));
+    const retained = new Set(rows.map(row => row.id));
+    if (visibleOld.some(row => !retained.has(row.id))) fail(403, "综合岗不能删除已有申请");
+    const oldById = new Map(oldRows.map(row => [row.id, row]));
+    for (const row of rows) {
+      const old = oldById.get(row.id);
+      if (old) {
+        if (!visibleOld.some(record => record.id === old.id) || row.employeeId !== old.employeeId) fail(403, "综合岗不能变更申请人员或维护其他楼栋记录");
+        const changed = !isDeepStrictEqual(requestBusinessData(row, key), requestBusinessData(old, key));
+        const employee = current.employees.find(person => person.id === old.employeeId);
+        const editable = key === "leaveRequests" && old.status === "pending" && (old.approvalStage == null || old.approvalStage === "leader") && (old.approvalHistory == null || Array.isArray(old.approvalHistory) && !old.approvalHistory.length) && employee && employee.building && buildings.includes(employee.building);
+        if (changed && !editable) fail(403, "综合岗只能编辑本楼栋尚未初审的请假申请");
+        if (changed) {
+          validateRequest(row, key);
+          next[key] = next[key].map(record => record.id === row.id ? { ...record, ...requestBusinessData(row, key) } : record);
+        }
+      } else {
+        if (row.employeeId !== user.employeeId || row.status !== "pending") fail(403, "综合岗只能为自己提交新的待审批申请");
+        validateRequest(row, key);
+        next[key].push({ ...requestBusinessData(row, key), status: "pending", approvalStage: "leader", approvalHistory: [], createdAt: new Date().toISOString() });
+      }
+    }
+  }
+  ensureBalance(next);
+  next.revision = current.revision + 1;
+  return next;
+}
 function mergeSnapshot(input, incoming, user) {
   const current = normalizeSnapshot(input);
   if (!incoming || !Array.isArray(incoming.employees)) fail(400, "快照格式无效");
   if (incoming.revision !== undefined && incoming.revision !== current.revision) fail(409, "数据已更新，请刷新后重试");
+  if (user.role === "building_support" && !Number.isSafeInteger(incoming.revision)) fail(409, "综合岗保存须携带当前数据版本，请刷新后重试");
   incoming = approvalWorkflow.protectSnapshot(current, incoming);
+  if (user.role === "building_support") return mergeBuildingSupportSnapshot(current, incoming, user);
   if (user.role === "region_manager") {
     const visible = scopedSnapshot(current, user);
     const sameRecords = (first, second, key) => first.length === second.length && first.every(record => second.some(old => old.id === record.id && isDeepStrictEqual(requestBusinessData(record, key), requestBusinessData(old, key))));
@@ -588,9 +646,9 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
       }
     }
     let buildingLeaders = [...assigned].map(([building, names]) => ({ building, leaders: [...names].join("、") }));
-    if (actor && actor.role === "leader") {
+    if (actor && ["leader", "building_support"].includes(actor.role)) {
       options.buildings = [...new Set((actor.buildings || []).filter(building => typeof building === "string" && building.trim()))];
-      buildingLeaders = buildingLeaders.filter(row => options.buildings.includes(row.building));
+      buildingLeaders = actor.role === "leader" ? buildingLeaders.filter(row => options.buildings.includes(row.building)) : [];
     } else if (!actor || actor.role !== "admin") buildingLeaders = [];
     return { schemaVersion: 1, revision: configured.revision, options, buildingLeaders: clone(buildingLeaders) };
   }
@@ -847,7 +905,7 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
           requireAdmin(req);
           const old = currentUsers()[username];
           const role = body.role === undefined && old ? old.role : body.role;
-          if (!["admin", "leader", "region_manager", "user"].includes(role)) fail(400, "角色无效");
+          if (!["admin", "leader", "building_support", "region_manager", "user"].includes(role)) fail(400, "角色无效");
           if (username === actor.username && role !== "admin") fail(400, "不能取消当前管理员权限");
           if (username === "admin" && role !== "admin") fail(400, "默认管理员角色不能更改");
           const name = body.name === undefined && old ? old.name : text(body.name);
@@ -870,8 +928,13 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
           if (employee && phone && !employee.phone) fail(400, "请先在所选人员档案中填写相同的手机号，再关联登录账号");
           if (employee && employee.phone && phone && employee.phone !== phone) fail(400, "登录手机号与所选人员档案手机号不一致，请核对关联人员");
           if (phone && Object.entries(currentUsers()).some(([key, user]) => key !== username && (key === phone || user.phone === phone))) fail(409, "手机号已被其他账号使用");
-          const buildings = role === "leader" ? (body.buildings === undefined && old ? old.buildings || [] : body.buildings) : [];
-          if (!Array.isArray(buildings) || buildings.some(b => typeof b !== "string" || !b.trim() || b.length > 100) || (role === "leader" && !buildings.length)) fail(400, "请为楼长分配负责楼栋");
+          const buildings = ["leader", "building_support"].includes(role) ? (body.buildings === undefined && old ? old.buildings || [] : body.buildings) : [];
+          if (!Array.isArray(buildings) || buildings.some(b => typeof b !== "string" || !b.trim() || b.length > 100) || (["leader", "building_support"].includes(role) && !buildings.length)) fail(400, role === "building_support" ? "请为综合岗分配负责楼栋" : "请为楼长分配负责楼栋");
+          if (role === "building_support") {
+            const configured = await readOrganization();
+            const valid = Object.hasOwn(configured.options, "buildings") ? configured.options.buildings : snapshot.employees.map(person => person.building).filter(Boolean);
+            if (buildings.some(building => !valid.includes(building.trim()))) fail(400, "请为综合岗选择组织配置中有效的楼栋");
+          }
           const regions = role === "region_manager" ? (body.regions === undefined && old ? old.regions || [] : body.regions) : [];
           if (!Array.isArray(regions) || regions.some(region => typeof region !== "string" || !region.trim() || region.length > 100) || (role === "region_manager" && !regions.length)) fail(400, "请为区域经理分配负责区域");
           if (role === "region_manager" && !PHONE.test(phone)) fail(400, "请为区域经理填写有效的短信接收手机号");

@@ -38,12 +38,16 @@ assert.equal(manifest.auth.length, 3);
 assert.equal(manifest.index.length, 2);
 
 // This historical publisher keeps its original reviewed public route fragments.
-// New approval routing has superseded those anchors in current auth-service.js;
-// no production backup, credentials or ignored .delivery file is a test dependency.
+// Current authentication and script versions have superseded the exact anchors.
+// Exercise the fixed publisher against its original reviewed fragments.
 const current = {
   auth: canonical(manifest.auth.map(pair => pair[1]).join("\n")),
-  index: canonical(fs.readFileSync(path.resolve(__dirname, "../index.html"), "utf8"))
+  index: canonical(manifest.index.map(pair => pair[1]).join("\n"))
 };
+const liveIndex = fs.readFileSync(path.resolve(__dirname, "../index.html"), "utf8");
+for (const resource of ["personnel-export.js", "xlsx.full.min.js"]) {
+  assert.equal(liveIndex.split('src="js/' + resource + '?').length, 2);
+}
 const baseline = {};
 for (const kind of ["auth", "index"]) {
   baseline[kind] = current[kind];

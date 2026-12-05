@@ -5,7 +5,10 @@ const Overtime = {
   _escape(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); },
   _isRegionalManager() { return typeof Auth.isRegionalManager==='function' && Auth.isRegionalManager(); },
   _isManager() { return Auth.isAdmin() || Auth.isLeader() || this._isRegionalManager(); },
-  _employees() { return Store.getEmployees().filter(function(e) { return Auth.canAccessEmployee(e.id); }); },
+  _employees() {
+    var user=Auth.currentUser(), support=typeof Auth.isBuildingSupport==='function' && Auth.isBuildingSupport();
+    return Store.getEmployees().filter(function(e) { return Auth.canAccessEmployee(e.id) && (!support || user.employeeId!=null && String(user.employeeId)===String(e.id)); });
+  },
   _records() {
     var ids = new Set(this._employees().map(function(e) { return Number(e.id); }));
     return Store.getOvertime().filter(function(r) { return ids.has(Number(r.employeeId)); });

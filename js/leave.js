@@ -27,6 +27,7 @@ const Leave = {
     return String(value||'-').replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/,'$1 $2');
   },
   _isRegionalManager() { return typeof Auth.isRegionalManager==='function' && Auth.isRegionalManager(); },
+  _isBuildingSupport() { return typeof Auth.isBuildingSupport==='function' && Auth.isBuildingSupport(); },
   _isManager() { return Auth.isAdmin() || Auth.isLeader() || this._isRegionalManager(); },
   _employees() { return Store.getEmployees().filter(function(e) { return Auth.canAccessEmployee(e.id); }); },
   _records() {
@@ -39,6 +40,7 @@ const Leave = {
   },
   _canView(id) { return this._employees().some(function(e) { return Number(e.id)===Number(id); }); },
   _canManage(r) { return !!r && (Auth.isAdmin() || Auth.isLeader()) && this._canApply(r.employeeId) && Auth.canManageEmployee(r.employeeId); },
+  _canEdit(r) { return typeof Auth.canEditBuildingLeave==='function' && Auth.canEditBuildingLeave(r) && this._canView(r.employeeId); },
   _canDelete(r) { return !!r && Auth.isAdmin() && this._canManage(r); },
   _approvalStage(r) { return r.status==='pending' ? (r.approvalStage || 'leader') : 'complete'; },
   _canApprove(r) {
@@ -120,7 +122,9 @@ const Leave = {
   setStatusFilter(value) { this._statusFilter=value; this._refresh(); },
   render(container) {
     var records=this._records(), employees=this._employees();
-    container.innerHTML='<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;"><h3>'+(this._isManager()?'请假申请':'我的请假申请')+'</h3><button class="btn btn-primary" onclick="Leave.showApplyModal()">+ 申请请假</button></div>'+
+    var canApply=employees.some(function(employee) { return Leave._canApply(employee.id); });
+    container.innerHTML='<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;"><h3>'+(this._isBuildingSupport()?'本楼栋请休假':this._isManager()?'请假申请':'我的请假申请')+'</h3>'+(canApply?'<button class="btn btn-primary" onclick="Leave.showApplyModal()">+ 申请请假</button>':'')+'</div>'+
+      (this._isBuildingSupport()?'<p style="margin-bottom:16px;color:var(--text-light);">可维护本楼栋待楼长审批的请休假内容；人员、审批状态和审批历史保持不变。已进入区域审批或已完成的申请不能编辑。</p>':'')+
       '<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">'+
       '<div class="stat-card info"><div class="stat-label">申请数量</div><div class="stat-value">'+records.length+'</div></div>'+
       '<div class="stat-card warning"><div class="stat-label">待审批</div><div class="stat-value">'+records.filter(function(r) { return r.status==='pending'; }).length+'</div></div>'+
@@ -129,13 +133,14 @@ const Leave = {
       [['','全部状态'],['pending','待审批'],['approved','已批准'],['rejected','已拒绝']].map(function(pair) { return '<option value="'+pair[0]+'"'+(pair[0]===Leave._statusFilter?' selected':'')+'>'+pair[1]+'</option>'; }).join('')+'</select></div><div class="card-body">'+this._renderTable(records,employees)+'</div></div>';
   },
   _renderTable(records,employees) {
-    var self=this, manager=this._isManager();
+    var self=this, manager=this._isManager() || this._isBuildingSupport();
     var filtered=records.filter(function(r) { return self._canView(r.employeeId) && employees.some(function(e) { return Number(e.id)===Number(r.employeeId); }) && (!self._statusFilter||r.status===self._statusFilter); }).slice().sort(function(a,b) { return b.id-a.id; });
     if (!filtered.length) return '<div class="empty-state"><div class="empty-icon">📋</div><p>暂无请假记录</p></div>';
     var types=this._types;
     var rows=filtered.map(function(r) {
       var e=employees.find(function(e) { return Number(e.id)===Number(r.employeeId); }), controls='';
       if (self._canApprove(r)) controls='<button class="btn btn-success btn-sm" onclick="Leave.approve('+Number(r.id)+')">'+(self._approvalStage(r)==='regional'?'终审批准':['compensatory','shift'].includes(r.type)?'批准并通知':['statutoryAnnual','welfareAnnual','paidSick'].includes(r.type)?'初审通过':'批准')+'</button> <button class="btn btn-danger btn-sm" onclick="Leave.reject('+Number(r.id)+')">拒绝</button>';
+      if (self._canEdit(r)) controls+=(controls?' ':'')+'<button class="btn btn-outline btn-sm" onclick="Leave.showEditModal('+Number(r.id)+')">编辑请休假</button>';
       if (self._canDelete(r)) controls+=(controls?' ':'')+'<button class="btn btn-danger btn-sm" onclick="Leave.delete('+Number(r.id)+')">删除</button>';
       if (self._canViewNotifications(r)) controls+=(controls?' ':'')+'<button class="btn btn-outline btn-sm" onclick="Leave.showNotifications('+Number(r.id)+')">短信通知</button>';
       var duration=Store.isCompensatoryLeave(r)?(Number(r.hours)||0).toFixed(1)+'h':(Number(r.days)||0)+'天';
@@ -156,6 +161,45 @@ const Leave = {
       '<div class="form-group" id="leaveHoursGroup" hidden><label for="leaveHours">调休时长（小时）*</label><input type="number" class="form-control" id="leaveHours" min="0.5" step="0.5" value="1"><p id="leaveGuidance" role="status" style="margin-top:8px;line-height:1.8;color:var(--text-light);"></p></div>'+
       '<div class="form-group"><label for="leaveReason">请假原因</label><textarea class="form-control" id="leaveReason" maxlength="2000"></textarea></div>',
       '<button class="btn btn-primary" onclick="Leave.saveApply()">提交申请</button><button class="btn btn-outline" onclick="App.closeModal()">取消</button>');
+  },
+  showEditModal(id) {
+    var record=Store.getLeaveRequests().find(function(row) { return Number(row.id)===Number(id); });
+    if (!this._canEdit(record)) { this._deny(); return; }
+    var employee=this._employees().find(function(row) { return Number(row.id)===Number(record.employeeId); });
+    var self=this, dateOnly=String(record.startDate||'').length===10 && String(record.endDate||'').length===10;
+    var inputType=dateOnly?'date':'datetime-local';
+    var types=Object.keys(this._types).map(function(type) { return '<option value="'+type+'"'+(type===record.type?' selected':'')+'>'+self._escape(self._types[type])+'</option>'; }).join('');
+    App.openModal('维护本楼栋请休假',
+      '<p style="margin-bottom:16px;">人员：'+this._escape(employee.name)+'。仅编辑申请内容，审批仍由原流程完成。</p>'+
+      '<input type="hidden" id="leaveEditId" value="'+Number(record.id)+'">'+
+      '<div class="form-group"><label for="leaveEditType">请假类型 *</label><select class="form-control" id="leaveEditType" onchange="Leave.updateEditHoursField()">'+types+'</select></div>'+
+      '<div class="form-row"><div class="form-group"><label for="leaveEditStart">开始'+(dateOnly?'日期':'时间')+' *</label><input type="'+inputType+'" step="'+(dateOnly?'1':'60')+'" class="form-control" id="leaveEditStart" value="'+this._escape(record.startDate)+'" required></div><div class="form-group"><label for="leaveEditEnd">结束'+(dateOnly?'日期':'时间')+' *</label><input type="'+inputType+'" step="'+(dateOnly?'1':'60')+'" class="form-control" id="leaveEditEnd" value="'+this._escape(record.endDate)+'" required></div></div>'+
+      '<div class="form-group" id="leaveEditHoursGroup"'+(record.type==='compensatory'?'':' hidden')+'><label for="leaveEditHours">调休时长（小时）*</label><input type="number" class="form-control" id="leaveEditHours" min="0.5" step="0.5" value="'+(Number(record.hours)||0)+'"></div>'+
+      '<div class="form-group"><label for="leaveEditReason">请假原因</label><textarea class="form-control" id="leaveEditReason" maxlength="2000">'+this._escape(record.reason)+'</textarea></div>'+
+      '<p style="color:var(--text-light);">天数按起止日期含首尾日计算；历史整日记录保留日期精度。保存不会批准申请或改变已批准调休余额。</p>',
+      '<button class="btn btn-primary" onclick="Leave.saveEdit()">保存申请内容</button><button class="btn btn-outline" onclick="App.closeModal()">取消</button>');
+  },
+  updateEditHoursField() {
+    var group=document.getElementById('leaveEditHoursGroup'), type=document.getElementById('leaveEditType');
+    if (group && type) group.hidden=type.value!=='compensatory';
+  },
+  async saveEdit() {
+    if (this._saving) return;
+    var field=document.getElementById('leaveEditId'), id=field&&Number(field.value);
+    var record=Store.getLeaveRequests().find(function(row) { return Number(row.id)===id; });
+    if (!this._canEdit(record)) { this._deny(); return; }
+    var type=document.getElementById('leaveEditType').value, start=document.getElementById('leaveEditStart').value, end=document.getElementById('leaveEditEnd').value;
+    var hours=Number(document.getElementById('leaveEditHours').value), reason=document.getElementById('leaveEditReason').value.trim();
+    var dateOnly=String(record.startDate||'').length===10 && String(record.endDate||'').length===10;
+    var startValue=dateOnly && /^\d{4}-\d{2}-\d{2}$/.test(start)?this._minuteValue(start+'T00:00'):!dateOnly?this._minuteValue(start):NaN;
+    var endValue=dateOnly && /^\d{4}-\d{2}-\d{2}$/.test(end)?this._minuteValue(end+'T00:00'):!dateOnly?this._minuteValue(end):NaN;
+    if (!Number.isFinite(startValue) || !Number.isFinite(endValue) || (dateOnly?endValue<startValue:endValue<=startValue)) { App.toast('请填写有效的起止日期或时间，结束不能早于开始','error'); return; }
+    if (!Object.prototype.hasOwnProperty.call(this._types,type)) { App.toast('请选择有效请假类型','error'); return; }
+    var employee=this._employees().find(function(row) { return Number(row.id)===Number(record.employeeId); });
+    if (type==='shift' && !Store._isOutsourced(employee)) { App.toast('替班请假仅限外包单位外派人员使用','error'); return; }
+    if (type==='compensatory' && (!Number.isFinite(hours) || hours<=0)) { App.toast('请填写有效的调休小时数','error'); return; }
+    var days=Math.floor((Date.parse(end.slice(0,10))-Date.parse(start.slice(0,10)))/86400000)+1;
+    await this._mutate(function() { Store.updateLeaveRequest(record.id,{type:type,startDate:start,endDate:end,days:days,hours:type==='compensatory'?hours:0,reason:reason}); },'请休假内容已保存，仍待楼长审批');
   },
   _compensatoryGuidance(id) {
     if (!this._canApply(id)) return null;

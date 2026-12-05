@@ -9,7 +9,9 @@ const Attendance = {
   _isRegular() { return !Auth.isAdmin() && !Auth.isLeader(); },
   _isManagerUser() { return Auth.isAdmin() || Auth.isLeader(); },
   _isRegionalManager() { return typeof Auth.isRegionalManager === 'function' && Auth.isRegionalManager(); },
+  _isBuildingSupport() { return typeof Auth.isBuildingSupport === 'function' && Auth.isBuildingSupport(); },
   _tabs() {
+    if (this._isBuildingSupport()) return [['leave','本楼栋请休假']].concat(this._getMyEmployeeId() ? [['overtime','我的加班申请'],['hours','我的小时数']] : []);
     if (this._isRegionalManager()) return [['overtime','加班审批'],['leave','请假审批']].concat(this._getMyEmployeeId() ? [['hours','我的小时数']] : []);
     return this._isRegular() ? [['hours','我的小时数'],['overtime','加班申请'],['leave','请假申请']] : [['attendance','考勤'],['overtime','加班申请'],['leave','请假申请']];
   },
@@ -26,7 +28,7 @@ const Attendance = {
     var regular=this._isRegular();
     var tabs=this._tabs();
     if (!tabs.some(function(tab) { return tab[0]===Attendance._activeTab; })) this._activeTab=tabs[0][0];
-    container.innerHTML=(Auth.isAdmin() && typeof CompTimeImport!=='undefined'?'<div style="margin-bottom:18px;"><button class="btn btn-outline" onclick="Attendance.showCompTimeImport()">历史调休数据导入</button></div>':'')+(regular && (!this._isRegionalManager() || this._getMyEmployeeId())?'<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;"><button class="btn btn-primary" onclick="Attendance.otShowAddModal()">+ 加班申请</button><button class="btn btn-outline" onclick="Attendance.lvShowApplyModal()">+ 请假申请</button></div>':'')+
+    container.innerHTML=(Auth.isAdmin() && typeof CompTimeImport!=='undefined'?'<div style="margin-bottom:18px;"><button class="btn btn-outline" onclick="Attendance.showCompTimeImport()">历史调休数据导入</button></div>':'')+(regular && (!(this._isRegionalManager() || this._isBuildingSupport()) || this._getMyEmployeeId())?'<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;"><button class="btn btn-primary" onclick="Attendance.otShowAddModal()">+ 加班申请</button><button class="btn btn-outline" onclick="Attendance.lvShowApplyModal()">+ 请假申请</button></div>':'')+
       '<div role="tablist" aria-label="考勤管理" style="display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:20px;">'+
       tabs.map(function(tab) { return '<button type="button" role="tab" aria-selected="'+(tab[0]===Attendance._activeTab)+'" class="btn '+(tab[0]===Attendance._activeTab?'btn-primary':'btn-outline')+'" onclick="Attendance._switchTo(\''+tab[0]+'\')">'+tab[1]+'</button>'; }).join('')+'</div><div id="attSubContent"></div>';
     this._renderActiveTab();

@@ -58,8 +58,15 @@ const Auth = {
   currentUser() { return this._user; },
   isAdmin() { return !!this._user && this._user.role === 'admin'; },
   isLeader() { return !!this._user && this._user.role === 'leader'; },
+  isBuildingSupport() { return !!this._user && this._user.role === 'building_support'; },
   isRegionalManager() { return !!this._user && this._user.role === 'region_manager'; },
   leaderBuildings() { return this.isLeader() ? (this._user.buildings || []).slice() : []; },
+  supportBuildings() { return this.isBuildingSupport() ? (this._user.buildings || []).slice() : []; },
+  _supportEmployee(id) {
+    if (!this.isBuildingSupport()) return false;
+    const building = typeof Store.getEmployeeBuilding === 'function' ? Store.getEmployeeBuilding(id) : (Store.getEmployees().find(e => String(e.id) === String(id)) || {}).building;
+    return !!building && this.supportBuildings().includes(building);
+  },
   regionalRegions() { return this.isRegionalManager() ? (this._user.regions || []).slice() : []; },
   _regionalEmployee(id) {
     if (!this.isRegionalManager()) return false;
@@ -69,6 +76,7 @@ const Auth = {
   canAccessEmployee(id) {
     if (!this._user) return false;
     if (this.isAdmin()) return true;
+    if (this.isBuildingSupport() && this._supportEmployee(id)) return true;
     if (this.isRegionalManager() && this._regionalEmployee(id)) return true;
     if (this.isLeader()) {
       if (typeof Store.getEmployeeBuilding === 'function') {
@@ -81,8 +89,15 @@ const Auth = {
     return this._user.employeeId != null && String(this._user.employeeId) === String(id);
   },
   canManageEmployee(id) {
-    if (this.isRegionalManager()) return this._user.employeeId != null && String(this._user.employeeId) === String(id);
+    if (this.isRegionalManager() || this.isBuildingSupport()) return this._user.employeeId != null && String(this._user.employeeId) === String(id);
     return this.canAccessEmployee(id);
+  },
+  canEditEmployeeProfile(id) {
+    return this.isBuildingSupport() ? this._supportEmployee(id) || this.canManageEmployee(id) : this.canManageEmployee(id);
+  },
+  canEditBuildingLeave(record) {
+    return this.isBuildingSupport() && !!record && this._supportEmployee(record.employeeId) && record.status === 'pending' &&
+      (!record.approvalStage || record.approvalStage === 'leader') && (record.approvalHistory === undefined || Array.isArray(record.approvalHistory) && record.approvalHistory.length === 0);
   },
   canApproveEmployee(id) {
     if (this.isAdmin()) return true;
@@ -92,13 +107,14 @@ const Auth = {
   canAccessPage(page) {
     if (!this._user) return false;
     if (page === 'workbench') return true;
+    if (this.isBuildingSupport()) return page === 'training' ? !!this._user.employeeId && this.hrFeatures.training === true : ['employees', 'profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);
     if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;
     if (this.isAdmin()) return true;
     if (this.isLeader()) return ['dashboard', 'employees', 'attendance', 'leave', 'overtime', 'profile', 'hours', 'cost', 'performance', 'ai'].includes(page);
     if (this.isRegionalManager()) return ['profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);
     return ['profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);
   },
-  roleLabel(role) { return ({ admin: '管理员', leader: '楼长', region_manager: '区域经理', user: '普通人员' })[role] || '普通人员'; },
+  roleLabel(role) { return ({ admin: '管理员', leader: '楼长', building_support: '综合岗', region_manager: '区域经理', user: '普通人员' })[role] || '普通人员'; },
   escape(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   },

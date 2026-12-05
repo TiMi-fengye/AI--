@@ -2,7 +2,7 @@
 const EmpProfile = {
   _initDone: false,
   _employee(id, edit) {
-    var allowed=edit ? Auth.canManageEmployee(id) : Auth.canAccessEmployee(id);
+    var allowed=edit ? (typeof Auth.canEditEmployeeProfile==='function' ? Auth.canEditEmployeeProfile(id) : Auth.canManageEmployee(id)) : Auth.canAccessEmployee(id);
     if (!allowed) { App.toast('无权访问该人员资料','error'); return null; }
     return Store.getEmployees().find(function(emp) { return Number(emp.id)===Number(id); }) || null;
   },
@@ -37,7 +37,7 @@ const EmpProfile = {
     var emp=this._employee(id,false);
     if (!emp) return;
     id=Number(emp.id);
-    var hasResume=this._safeResumeData(emp.resumeData), hasProfile=!!emp.aiProfile, canEdit=Auth.canManageEmployee(id), canAnalyze=Auth.isAdmin()&&canEdit;
+    var hasResume=this._safeResumeData(emp.resumeData), hasProfile=!!emp.aiProfile, canEdit=typeof Auth.canEditEmployeeProfile==='function' ? Auth.canEditEmployeeProfile(id) : Auth.canManageEmployee(id), canAnalyze=Auth.isAdmin()&&canEdit;
     var fields={姓名:emp.name,工号:emp.employeeNo,性别:emp.gender,部门:emp.department,职位:emp.position,手机:emp.phone,区域:emp.region,机房:emp.room,楼栋:emp.building,邮箱:emp.email,入职日期:emp.joinDate};
     var html='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">'+Object.keys(fields).map(function(label) {
       return '<div class="form-group"><label>'+Auth.escape(label)+'</label><div style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;">'+Auth.escape(fields[label]||'-')+'</div></div>';

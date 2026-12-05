@@ -189,10 +189,18 @@ test('download uses a Blob, removes its link and delays object URL cleanup',()=>
   assert.deepEqual(calls,['url','append','click','remove']);assert.equal(link.download,'人员.txt');cleanup();assert.deepEqual(calls,['url','append','click','remove','revoke']);
 });
 
-test('personnel page renders export control only through the existing manager guard and loads its script',()=>{
+test('personnel page exposes export only to administrators and leaders even when support may edit profiles',()=>{
   const source=fs.readFileSync(path.resolve(__dirname,'../js/employees.js'),'utf8');
-  assert.match(source,/if \(!Auth\.isAdmin\(\) && !Auth\.isLeader\(\)\) \{ App\.navigate\('profile'\); return; \}/);
-  assert.match(source,/PersonnelExport\.showModal\(\).*导出人员/);
+  for (const role of ['admin','leader','building_support','user']) {
+    const container={innerHTML:'',classList:{add(){}}}, navigation=[];
+    const context=vm.createContext({
+      Auth:{isAdmin:()=>role==='admin',isLeader:()=>role==='leader',isBuildingSupport:()=>role==='building_support',currentUser:()=>({role,employeeId:1}),leaderBuildings:()=>['A'],supportBuildings:()=>['A'],canAccessEmployee:()=>false},
+      Store:{getEmployees:()=>[],getPersonnelOptions:()=>[]}, App:{navigate:page=>navigation.push(page)}
+    });
+    vm.runInContext(source+'\nEmployees.render(target);',Object.assign(context,{target:container}));
+    assert.equal(container.innerHTML.includes('PersonnelExport.showModal()'),['admin','leader'].includes(role));
+    assert.equal(navigation.includes('profile'),role==='user');
+  }
   const index=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
   assert.ok(index.indexOf('js/personnel-export.js')<index.indexOf('App.init()'));
 });

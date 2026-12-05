@@ -137,7 +137,7 @@ const App = {
     if (typeof HRDevelopment !== 'undefined') this._loadHRFeatures(current);
     this._clock();
     const workbenchReady = typeof Workbench !== 'undefined' && Auth.canAccessPage('workbench');
-    const previousHome = Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (Auth.isRegionalManager() ? 'attendance' : 'profile');
+    const previousHome = Auth.isAdmin() || Auth.isLeader() ? 'dashboard' : (typeof Auth.isBuildingSupport === 'function' && Auth.isBuildingSupport() ? 'employees' : Auth.isRegionalManager() ? 'attendance' : 'profile');
     this.navigate(workbenchReady ? 'workbench' : previousHome);
     // 登录后更新界面
     Auth._updateUI();

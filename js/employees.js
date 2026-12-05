@@ -53,6 +53,8 @@ const Employees = {
   },
 
   _isFloorLeader() { return Auth.isLeader(); },
+  _isBuildingSupport() { return typeof Auth.isBuildingSupport === 'function' && Auth.isBuildingSupport(); },
+  _canEditProfile(id) { return typeof Auth.canEditEmployeeProfile === 'function' ? Auth.canEditEmployeeProfile(id) : Auth.canManageEmployee(id); },
 
   /** 当前用户可见的人员（楼长只看本楼栋） */
   _visibleEmployees() {
@@ -83,12 +85,13 @@ const Employees = {
   },
 
   render(container) {
-    if (!Auth.isAdmin() && !Auth.isLeader()) { App.navigate('profile'); return; }
+    if (!Auth.isAdmin() && !Auth.isLeader() && !this._isBuildingSupport()) { App.navigate('profile'); return; }
     container.classList.add('employees-page');
     var self = this;
     var employees = this._visibleEmployees();
     var isLeader = this._isFloorLeader();
-    var leaderBuildings = this._leaderBuildings();
+    var leaderBuildings = this._isBuildingSupport() ? Auth.supportBuildings() : this._leaderBuildings();
+    var canCreate = Auth.isAdmin() || Auth.isLeader();
     var showReminder = new Date().getDate() <= 10;
     var monthLogs = Store.getMonthUpdateLogs ? Store.getMonthUpdateLogs() : [];
     var lateCount = Store.getLateUpdateCount ? Store.getLateUpdateCount() : 0;
@@ -106,11 +109,12 @@ const Employees = {
     container.innerHTML = [
       // 操作按钮
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">',
-        '<button class="btn btn-primary" onclick="Employees.showAddModal()">+ 添加人员</button>',
-        '<button class="btn btn-outline" onclick="Employees.showImportModal()">📥 批量导入</button>',
-        '<button class="btn btn-outline" onclick="Employees.downloadTemplate()">📄 生成模板</button>',
-        '<button class="btn btn-outline" onclick="PersonnelExport.showModal()">导出人员</button>',
-        isLeader ? '' : '<button class="btn btn-outline" onclick="Employees.clearAll()" style="color:#ef4444;border-color:#fecaca;">🗑️ 清空人员</button>',
+        canCreate ? '<button class="btn btn-primary" onclick="Employees.showAddModal()">+ 添加人员</button>' : '',
+        canCreate ? '<button class="btn btn-outline" onclick="Employees.showImportModal()">📥 批量导入</button>' : '',
+        canCreate ? '<button class="btn btn-outline" onclick="Employees.downloadTemplate()">📄 生成模板</button>' : '',
+        canCreate ? '<button class="btn btn-outline" onclick="PersonnelExport.showModal()">导出人员</button>' : '',
+        Auth.isAdmin() ? '<button class="btn btn-outline" onclick="Employees.clearAll()" style="color:#ef4444;border-color:#fecaca;">🗑️ 清空人员</button>' : '',
+        this._isBuildingSupport() ? '<span style="font-size:13px;color:var(--text-light);">综合岗可维护授权楼栋资料，人员楼栋由管理员或楼长处理。</span>' : '',
       '</div>',
 
       // 更新提醒
@@ -208,8 +212,8 @@ const Employees = {
       '<td style="font-size:13px;white-space:nowrap;">' + (self._escape(e.joinDate) || '-') + '</td>' +
       '<td>' + statusCell + '</td>' +
       '<td style="white-space:nowrap;">' +
-        '<a href="javascript:;" style="color:#2563eb;font-size:13px;margin-right:10px;" onclick="Employees.showEditModal(' + e.id + ')">编辑</a>' +
-        '<a href="javascript:;" style="color:#dc2626;font-size:13px;" onclick="Employees.delete(' + e.id + ')">删除</a>' +
+        (self._canEditProfile(e.id) ? '<a href="javascript:;" style="color:#2563eb;font-size:13px;margin-right:10px;" onclick="Employees.showEditModal(' + Number(e.id) + ')">编辑</a>' : '') +
+        ((Auth.isAdmin() || Auth.isLeader()) ? '<a href="javascript:;" style="color:#dc2626;font-size:13px;" onclick="Employees.delete(' + Number(e.id) + ')">删除</a>' : '') +
       '</td>' +
       '</tr>';
   },
@@ -249,7 +253,8 @@ const Employees = {
     var e = emp || {};
     var opts = options || {};
     var isEdit = !!emp;
-    var personal = opts.registration || (!Auth.isAdmin() && !Auth.isLeader());
+    var support = !opts.registration && this._isBuildingSupport();
+    var personal = opts.registration || (!Auth.isAdmin() && !Auth.isLeader() && !support) || (support && Auth.currentUser().employeeId != null && String(Auth.currentUser().employeeId) === String(e.id));
     var registeredPhone = !opts.registration && e.registrationSource === 'phone';
     var buildingOptions = Auth.isLeader() ? Auth.leaderBuildings() : s._buildingOptions;
     var optional = function (list, selected) {
@@ -290,7 +295,7 @@ const Employees = {
       </div>
       <div class="form-row">
         <div class="form-group"><label for="empBuilding">楼栋（选填）</label>
-          <select class="form-control" id="empBuilding">${optional(buildingOptions, e.building)}</select></div>
+          <select class="form-control" id="empBuilding"${support ? ' disabled aria-disabled="true"' : ''}>${optional(buildingOptions, e.building)}</select>${support ? '<small style="display:block;margin-top:6px;color:var(--text-light);">综合岗不能变更人员楼栋。</small>' : ''}</div>
         <div class="form-group"><label for="empPhone">手机号${opts.registration ? ' *（登录账号）' : ''}</label>
           <input type="tel" class="form-control" id="empPhone" value="${s._escape(e.phone)}" placeholder="请输入11位手机号" inputmode="tel" maxlength="11" autocomplete="tel" ${opts.registration ? 'required pattern="1[3-9][0-9]{9}"' : ''} ${!opts.registration && (personal || registeredPhone) ? 'readonly aria-readonly="true"' : ''}>
           ${registeredPhone ? '<small style="display:block;margin-top:6px;color:var(--text-light);font-size:12px;">登录号码请联系管理员在账号维护中处理。</small>' : ''}</div>
@@ -366,7 +371,7 @@ const Employees = {
     var self = this;
     var emp = Store.getEmployees().find(function (e) { return e.id === id; });
     if (!emp) return;
-    if (!Auth.canManageEmployee(id)) { App.toast('无权维护此人员', 'warning'); return; }
+    if (!this._canEditProfile(id)) { App.toast('无权维护此人员', 'warning'); return; }
     this._editReturnPage = returnPage || (App.currentPage === 'profile' ? 'profile' : 'employees');
     this._pendingResume = { data: emp.resumeData || '', name: emp.resumeName || '' };
     this._pendingCredential = { data: emp.credentialData || '', name: emp.credentialName || '' };
@@ -649,7 +654,7 @@ const Employees = {
     if (this._saving) return;
     var idEl = document.getElementById('empId');
     var id = idEl ? Number(idEl.value) : null;
-    if (id ? !Auth.canManageEmployee(id) : (!Auth.isAdmin() && !Auth.isLeader())) {
+    if (id ? !this._canEditProfile(id) : (!Auth.isAdmin() && !Auth.isLeader())) {
       App.toast('无权维护此人员', 'error'); return;
     }
     var data = this.readFormData();
@@ -662,7 +667,11 @@ const Employees = {
     if (Auth.isLeader() && this._leaderBuildings().indexOf(data.building) < 0) {
       App.toast('请选择本人负责的楼栋', 'warning'); return;
     }
-    if (!Auth.isAdmin() && !Auth.isLeader()) {
+    var original = id && Store.getEmployees().find(function(e) { return e.id === id; });
+    if (this._isBuildingSupport() && (!original || data.building !== (original.building || ''))) {
+      App.toast('综合岗不能变更人员楼栋', 'error'); return;
+    }
+    if (!Auth.isAdmin() && !Auth.isLeader() && (!this._isBuildingSupport() || String(Auth.currentUser().employeeId) === String(id))) {
       var original = Store.getEmployees().find(function(e) { return e.id === id; });
       data.phone = original ? original.phone : Auth.currentUser().phone;
     }
@@ -714,16 +723,40 @@ const Employees = {
   },
 
   /** 生成批量导入模板 */
+  _personnelImportFields: [
+    {key:'name',label:'姓名',aliases:['员工姓名','人员姓名']},
+    {key:'gender',label:'性别'},
+    {key:'position',label:'工作岗位',aliases:['岗位','职位']},
+    {key:'company',label:'人员性质',aliases:['公司']},
+    {key:'personAttribute',label:'人员属性'},
+    {key:'workAttribute',label:'工作属性'},
+    {key:'department',label:'部门'},
+    {key:'status',label:'状态'},
+    {key:'region',label:'区域',aliases:['地区']},
+    {key:'room',label:'机房'},
+    {key:'building',label:'楼栋'},
+    {key:'phone',label:'手机号',aliases:['手机','手机号码','联系电话']},
+    {key:'employeeNo',label:'工号',aliases:['员工工号']},
+    {key:'email',label:'邮箱',aliases:['电子邮箱']},
+    {key:'joinDate',label:'入职日期'},
+    {key:'leaveDate',label:'离职日期'},
+    {key:'aiProfile',label:'人员简介',aliases:['个人简介']}
+  ],
+  _personnelImportEpoch: 0,
+  _importing: false,
+  _templateCsv() {
+    return '\uFEFF'+this._personnelImportFields.map(function(field) { return field.label; }).join(',')+'\r\n';
+  },
   downloadTemplate() {
-    var example = ['示例员工', '男', this._workPositions[0] || '', this._companyOptions[0] || '', this._personAttributes[0] || '', this._workAttributes[0] || '', '', '13800000000', 'example@example.com', this._regionOptions[0] || '', this._roomOptions[0] || '', this._buildingOptions[0] || '', this._statusOptions.indexOf('在职') >= 0 ? '在职' : this._statusOptions[0] || '', App.today(), ''];
-    var text = '姓名,性别,工作岗位,人员性质,人员属性,工作属性,月薪,手机,邮箱,区域,机房,楼栋,状态,入职日期,离职日期\n' +
-      example.map(function(value) { var text = String(value); return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text; }).join(',') + '\n';
-    var blob = new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' });
+    if (!Auth.isAdmin() && !Auth.isLeader()) { App.toast('无权生成导入模板', 'warning'); return; }
+    var blob = new Blob([this._templateCsv()], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = '人员批量导入模板.csv';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    a.remove();
+    setTimeout(function() { URL.revokeObjectURL(a.href); },1000);
   },
 
   /** 批量导入弹窗 */
@@ -732,7 +765,8 @@ const Employees = {
     App.openModal('批量导入人员',
       '<div class="form-group"><label>选择文件（CSV / Excel）</label>' +
       '<input type="file" id="importFileInput" accept=".csv,.xlsx,.xls" onchange="Employees.importFile(event)" style="display:block;margin-bottom:12px;">' +
-      '<p style="font-size:12px;color:var(--text-light);">列顺序：姓名,性别,工作岗位,人员性质,人员属性,工作属性,月薪,手机,邮箱,区域,机房,楼栋,状态,入职日期,离职日期</p></div>',
+      '<p style="font-size:12px;color:var(--text-light);">模板字段与添加人员一致：'+this._personnelImportFields.map(function(field) { return field.label; }).join('、')+'。按表头识别，可调整列顺序；姓名必填，其余选填。工号/手机号在Excel中设为文本，日期使用YYYY-MM-DD；组织资料按当前表单下拉项填写，旧模板原有取值保持。旧“手机”列仍可读取，旧“月薪”列忽略。</p>'+
+      '<p style="font-size:12px;color:var(--text-light);">简历附件和证件文件请导入后在人员表单中上传，表格不支持附件文件、下载地址或附件权限。与已有人员同姓名的记录跳过，不覆盖现有档案。Excel读取第一张工作表。</p></div>',
       '<button class="btn btn-outline" onclick="Employees.downloadTemplate()">下载模板</button>' +
       '<button class="btn btn-outline" onclick="App.closeModal()">取消</button>'
     );
@@ -741,81 +775,148 @@ const Employees = {
   /** 导入文件（CSV / Excel） */
   importFile(ev) {
     if (!Auth.isAdmin() && !Auth.isLeader()) { App.toast('无权导入人员', 'warning'); return; }
-    var file = ev.target.files[0];
+    if (this._importing) return;
+    var input=ev&&ev.target, file=input&&input.files&&input.files[0];
     if (!file) return;
     var name = file.name.toLowerCase();
     var self = this;
-    if (name.indexOf('.xls') >= 0) {
+    var request={epoch:++this._personnelImportEpoch,identity:this._personnelImportIdentity(),input:input};
+    var current=function() { return self._personnelImportCurrent(request); };
+    if (!/\.(csv|xlsx|xls)$/.test(name)) { App.toast('请选择CSV、XLSX或XLS文件','error'); return; }
+    if (/\.xlsx?$/.test(name)) {
       var r = new FileReader();
-      r.onload = function (e) {
+      r.onload = async function (e) {
+        if(!current()) return;
         try {
           var d = new Uint8Array(e.target.result);
-          var wb = XLSX.read(d, { type: 'array' });
+          var wb = XLSX.read(d, { type: 'array', raw:true, cellDates:false });
           var s = wb.Sheets[wb.SheetNames[0]];
-          self._parseImportRows(XLSX.utils.sheet_to_json(s, { header: 1, defval: '' }));
-        } catch (ex) { App.toast('文件解析失败', 'error'); }
+          if(!s||!s['!ref']) throw new Error('第一张工作表没有数据');
+          var range=XLSX.utils.decode_range(s['!ref']);
+          await self._parseImportRows(XLSX.utils.sheet_to_json(s, { header:1,raw:true,defval:'',blankrows:true,range:range }),{sheet:s,range:range,date1904:!!(wb.Workbook&&wb.Workbook.WBProps&&wb.Workbook.WBProps.date1904),request:request});
+        } catch (ex) { if(current()) App.toast(ex.message||'文件解析失败', 'error'); }
       };
+      r.onerror=function() { if(current()) App.toast('文件读取失败','error'); };
       r.readAsArrayBuffer(file);
     } else {
       var r2 = new FileReader();
-      r2.onload = function (e) {
-        var text = String(e.target.result || '').replace(/^\uFEFF/, '');
-        var rows = text.split(/\r?\n/).filter(function (l) { return l.trim(); }).map(function (l) { return self._csvLine(l); });
-        self._parseImportRows(rows);
+      r2.onload = async function (e) {
+        if(!current()) return;
+        try { await self._parseImportRows(self._csvRows(String(e.target.result||'')),{request:request}); }
+        catch(error) { if(current()) App.toast(error.message||'CSV文件解析失败','error'); }
       };
+      r2.onerror=function() { if(current()) App.toast('文件读取失败','error'); };
       r2.readAsText(file);
     }
   },
 
-  /** 解析导入数据 */
-  async _parseImportRows(rows) {
-    if (!Auth.isAdmin() && !Auth.isLeader()) { App.toast('无权导入人员', 'warning'); return; }
-    if (!rows || rows.length < 2) { App.toast('数据不足，第一行为表头', 'error'); return; }
-    var leaders = this._leaderBuildings();
-    var emps = Store.getEmployees();
-    var added = 0, skipped = 0;
-    for (var i = 1; i < rows.length; i++) {
-      var cols = (rows[i] || []).map(function (c) { return String(c === undefined || c === null ? '' : c).trim(); });
-      var name = cols[0];
-      if (!name) continue;
-      var building = cols[11] || '';
-      if (Auth.isLeader() && leaders.indexOf(building) < 0) { skipped++; continue; }
-      if (emps.some(function (e) { return e.name === name; })) { skipped++; continue; }
-      Store.addEmployee({
-        name: name,
-        gender: cols[1] || '男',
-        position: cols[2] || '',
-        company: cols[3] || '',
-        personAttribute: cols[4] || '',
-        workAttribute: cols[5] || '',
-        phone: cols[7] || '',
-        email: cols[8] || '',
-        region: cols[9] || '',
-        room: cols[10] || '',
-        building: building,
-        status: cols[12] || '',
-        joinDate: cols[13] || App.today(),
-        leaveDate: cols[14] || ''
-      });
-      added++;
+  _personnelImportIdentity() {
+    var user=Auth.currentUser();
+    return JSON.stringify([Auth._sessionSequence,Store._sessionEpoch,user&&user.username,user&&user.role,user&&user.buildings]);
+  },
+  _personnelImportCurrent(request) {
+    var overlay=request.input&&document.getElementById('modalOverlay');
+    return (Auth.isAdmin()||Auth.isLeader()) && request.identity===this._personnelImportIdentity() && request.epoch===this._personnelImportEpoch && (!request.input||(document.getElementById('importFileInput')===request.input&&App.currentPage==='employees'&&overlay&&overlay.classList.contains('show')));
+  },
+  _importDate(value,date1904) {
+    if(value==null||String(value).trim()==='') return '';
+    var parts;
+    if(typeof value==='number') {
+      var parsed=XLSX.SSF.parse_date_code(value,{date1904:!!date1904});
+      if(!parsed) throw new Error('日期无效');
+      parts=[parsed.y,parsed.m,parsed.d];
+    } else {
+      var match=/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?$/.exec(String(value).trim());
+      if(!match) throw new Error('日期须为YYYY-MM-DD');
+      parts=match.slice(1).map(Number);
     }
+    var date=new Date(0); date.setUTCFullYear(parts[0],parts[1]-1,parts[2]); date.setUTCHours(0,0,0,0);
+    if(parts[0]<1||date.getUTCFullYear()!==parts[0]||date.getUTCMonth()+1!==parts[1]||date.getUTCDate()!==parts[2]) throw new Error('日期无效');
+    return String(parts[0]).padStart(4,'0')+'-'+String(parts[1]).padStart(2,'0')+'-'+String(parts[2]).padStart(2,'0');
+  },
+  _mapImportRows(rows,options) {
+    options=options||{};
+    var self=this, text=function(value) { return String(value==null?'':value).trim(); };
+    if(!Array.isArray(rows)) throw new Error('数据不足，第一行为表头');
+    var first=rows.findIndex(function(row) { return Array.isArray(row)&&row.some(function(value) { return text(value)!==''; }); });
+    if(first<0) throw new Error('数据不足，第一行为表头');
+    var aliases=Object.create(null), columns=Object.create(null), attachments=[];
+    this._personnelImportFields.forEach(function(field) { [field.label,field.key].concat(field.aliases||[]).forEach(function(label) { aliases[label]=field.key; }); });
+    rows[first].forEach(function(label,index) {
+      var header=text(label).replace(/^\uFEFF/,'').replace(/\s*\*\s*$/,'').replace(/（(?:选填|必填)）$/,'');
+      var key=aliases[header];
+      if(key) { if(Object.prototype.hasOwnProperty.call(columns,key)) throw new Error('重复表头：'+header); columns[key]=index; }
+      if(['简历附件','证件上传','证件附件','resumeData','credentialData','resumeName','credentialName'].includes(header)) attachments.push(index);
+    });
+    if(!Object.prototype.hasOwnProperty.call(columns,'name')) throw new Error('缺少“姓名”表头，请使用人员导入模板');
+    var output=[];
+    for(var rowIndex=first+1;rowIndex<rows.length;rowIndex++) {
+      var row=rows[rowIndex]||[]; if(!row.some(function(value) { return text(value)!==''; })) continue;
+      try {
+        var data={};
+        this._personnelImportFields.forEach(function(field) {
+          var column=columns[field.key], value=column===undefined?'':row[column];
+          if((field.key==='employeeNo'||field.key==='phone')&&typeof value==='number') {
+            if(!Number.isSafeInteger(value)||value<0) throw new Error(field.label+'数字精度无效，请将源单元格设为文本');
+            var cell=options.sheet&&options.sheet[XLSX.utils.encode_cell({r:(options.range?options.range.s.r:0)+rowIndex,c:(options.range?options.range.s.c:0)+column})];
+            value=cell&&/^\d+$/.test(text(cell.w))?cell.w:String(value);
+          }
+          data[field.key]=field.key==='joinDate'||field.key==='leaveDate'?self._importDate(value,options.date1904):text(value);
+        });
+        if(!data.name) throw new Error('姓名不能为空');
+        if(data.name.length>80) throw new Error('姓名不能超过80个字符');
+        if(data.employeeNo.length>80) throw new Error('工号不能超过80个字符');
+        if(data.phone&&!/^1[3-9]\d{9}$/.test(data.phone)) throw new Error('手机号须为有效的11位手机号');
+        if(data.email&&!/^[^\s@]+@[^\s@]+$/.test(data.email)) throw new Error('邮箱格式无效');
+        if(data.joinDate&&data.leaveDate&&data.leaveDate<data.joinDate) throw new Error('离职日期不能早于入职日期');
+        if(attachments.some(function(column) { return text(row[column])!==''; })) throw new Error('附件请在人员表单上传，不支持表格中的附件或地址');
+        output.push(data);
+      } catch(error) { throw new Error('第'+((options.range?options.range.s.r:0)+rowIndex+1)+'行：'+error.message); }
+    }
+    if(!output.length) throw new Error('模板尚未填写人员数据');
+    return output;
+  },
+
+  /** 解析导入数据 */
+  async _parseImportRows(rows,options) {
+    if (!Auth.isAdmin() && !Auth.isLeader()) { App.toast('无权导入人员', 'warning'); return; }
+    if(this._importing) return;
+    var request=options&&options.request||{identity:this._personnelImportIdentity(),epoch:this._personnelImportEpoch}, input=document.getElementById('importFileInput');
+    if(!this._personnelImportCurrent(request)) return;
+    var added=0, skipped=0; this._importing=true; if(input) input.disabled=true;
     try {
+      var candidates=this._mapImportRows(rows,options);
+      await Store.flushServerSync(); if(!this._personnelImportCurrent(request)) return;
+      var leaders=this._leaderBuildings(), names=new Set(Store.getEmployees().map(function(employee) { return employee.name; }));
+      candidates.forEach(function(data) {
+        if((Auth.isLeader()&&leaders.indexOf(data.building)<0)||names.has(data.name)) { skipped++; return; }
+        Store.addEmployee(data); names.add(data.name); added++;
+      });
       await Store.flushServerSync();
+      if(!this._personnelImportCurrent(request)) return;
       App.closeModal();
       App.toast('导入完成：新增 ' + added + ' 人' + (skipped > 0 ? '，跳过 ' + skipped + ' 人' : ''), 'success');
       App.navigate('employees');
-    } catch (error) { App.toast(error.message || '导入失败，请重试', 'error'); }
+      return true;
+    } catch (error) { if(this._personnelImportCurrent(request)) App.toast(error.message || '导入失败，请重试', 'error'); return false; }
+    finally { this._importing=false; if(input&&document.getElementById('importFileInput')===input) input.disabled=false; }
   },
 
-  _csvLine(l) {
-    var r = [], c = '', q = false;
-    for (var i = 0; i < l.length; i++) {
-      var ch = l[i];
-      if (ch === '"') { q = !q; }
-      else if (ch === ',' && !q) { r.push(c); c = ''; }
-      else { c += ch; }
+  _csvRows(value) {
+    var text=String(value||'').replace(/^\uFEFF/,''), rows=[], row=[], cell='', quoted=false;
+    for(var i=0;i<text.length;i++) {
+      var ch=text[i];
+      if(ch==='"') {
+        if(quoted&&text[i+1]==='"') { cell+='"'; i++; }
+        else if(quoted||cell==='') quoted=!quoted;
+        else cell+='"';
+      } else if(ch===','&&!quoted) { row.push(cell); cell=''; }
+      else if((ch==='\r'||ch==='\n')&&!quoted) { row.push(cell); rows.push(row); row=[]; cell=''; if(ch==='\r'&&text[i+1]==='\n') i++; }
+      else cell+=ch;
     }
-    r.push(c);
-    return r;
-  }
+    if(quoted) throw new Error('CSV引号未闭合，请检查源文件');
+    if(cell!==''||row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  },
+  _csvLine(value) { return this._csvRows(value)[0]||[]; }
 };
