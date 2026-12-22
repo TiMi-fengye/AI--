@@ -166,3 +166,44 @@ test('the task area precedes grouped navigation and only includes authorized tas
   assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用', '报表与系统']);
   assert.deepEqual(groups.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance'], ['dashboard']]);
 });
+
+test('workbench summary adds only authorized tasks, without looking up extra employee data', () => {
+  for (const [role, count] of [['admin', 8], ['leader', 2], ['region_manager', 2], ['user', 4], ['building_support', 4]]) {
+    const f = fixture(role, 1);
+    f.render([]);
+    const summary = find(f.container, node => node.className === 'workbench-summary');
+    const manager = ['admin', 'leader', 'region_manager'].includes(role);
+    assert.equal(summary.textContent, manager ? '你有 ' + count + ' 条申请需要审批' : '你有 ' + count + ' 条申请正在等待审批');
+    assert.equal(f.readCount(), manager ? 2 : 0);
+  }
+  const personal = fixture('user', 2);
+  personal.render([], page => page === 'leave');
+  assert.equal(find(personal.container, node => node.className === 'workbench-summary').textContent, '你有 1 条申请正在等待审批');
+  const empty = fixture('user', 9);
+  empty.render([]);
+  assert.equal(find(empty.container, node => node.className === 'workbench-summary').textContent, '目前没有待审申请');
+  const unlinked = fixture('user', null);
+  unlinked.render([]);
+  assert.equal(find(unlinked.container, node => node.className === 'workbench-summary'), undefined);
+});
+
+test('workbench adapts to changing module availability without remounting tasks or keeping empty groups', () => {
+  const f = fixture('admin', 1);
+  const modules = ['profile','employees','training','attendance','cost','ai','dashboard'].map(page => ({ page, label: page }));
+  f.render(modules);
+  const [identity, tasks, nav] = f.container.firstElementChild.children;
+  const groups = nav.children[1];
+  assert.equal(groups.dataset.layout, 'split');
+  assert.deepEqual(groups.children.map(g => g.dataset.group), ['people','operations','management']);
+  f.refreshModules(modules.slice(0, 4));
+  assert.equal(groups.dataset.layout, 'short');
+  assert.equal(f.container.firstElementChild.children[0], identity);
+  assert.equal(f.container.firstElementChild.children[1], tasks);
+  assert.equal(f.card('dashboard'), undefined);
+  f.refreshModules([]);
+  assert.equal(nav.hidden, true);
+  assert.equal(groups.children.length, 0);
+  f.refreshModules(modules);
+  assert.equal(nav.hidden, false);
+  assert.equal(groups.dataset.layout, 'split');
+});
