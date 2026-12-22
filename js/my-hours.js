@@ -35,7 +35,7 @@ const MyHours = {
     ];
     if (summary.openingHours !== undefined) cards.splice(3, 0, ['期初调休余额', summary.openingHours, 'info']);
     var history = summary.history || [];
-    var precision = history.length ? 2 : 1;
+    var precision = history.length || cards.some(card => Math.abs(card[1] * 10 - Math.round(card[1] * 10)) > 0.00001) ? 2 : 1;
     container.innerHTML = '<div class="card"><div class="card-header"><h3>我的小时数</h3><span style="font-size:12px;color:var(--text-light);">' +
       (history.length ? '统计已批准记录和已入账历史小时数' : '仅统计已批准记录') + '</span></div><div class="card-body">' +
       '<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:0;">' +

@@ -86,6 +86,23 @@ test("real MySQL accounts and organization retain every field, share business tr
     }
     const login = await request("/api/auth/login", "POST", { username: "admin", password }); assert.equal(login.status, 200);
     assert.equal((await request("/api/auth/users", "GET", undefined, login.cookie)).status, 200);
+    for (const [kind, row] of [
+      ["overtime", { employeeNo:"00001", overtimeType:"调休加班", date:"2026-08-12", hours:3.25, status:"已批准", sourceId:"ot-test" }],
+      ["leaveRequests", { employeeNo:"00001", type:"调休请假", startDate:"2026-08-13 09:15", endDate:"2026-08-13 10:30", hours:1.25, status:"已批准", sourceId:"lv-test" }]
+    ]) {
+      const endpoint = "/api/auth/request-import/" + kind, rows = [row];
+      const before = await store.read();
+      const pre = await request(endpoint+"/preview", "POST", {rows}, login.cookie);
+      assert.equal(pre.status, 200);
+      assert.deepEqual(await store.read(), before);
+      const saved = await request(endpoint, "POST", {rows,revision:pre.data.revision,token:pre.data.token}, login.cookie);
+      assert.equal(saved.data.imported, 1);
+      const after = await createMySQLStore(pool).read();
+      assert.equal(after[kind][0].requestImport.sourceId, row.sourceId);
+      assert.equal(after[kind][0].status, "approved");
+      assert.equal(after[kind][0].hours, row.hours);
+      assert.equal((await request(endpoint+"/preview", "POST", {rows}, login.cookie)).data.rows[0].status, "duplicate");
+    }
     const secondStore = createMySQLStore(pool), secondAccounts = createMySQLAuthStore(secondStore);
     await secondStore.transaction(async () => { const current = await secondAccounts.readUsers(); current.admin.role = "user"; await secondAccounts.writeUsers(current); });
     assert.equal((await request("/api/auth/users", "GET", undefined, login.cookie)).status, 403);

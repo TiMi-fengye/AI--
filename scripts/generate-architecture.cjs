@@ -55,7 +55,8 @@ function collectFiles() {
   }
   // Explicit public directories only. Never recurse into server/, server/data,
   // node_modules, .git, local configurations, archives, or logs.
-  for (const name of ["hr-development", "hr-development-schema", "hr-recruitment", "hr-training", "comp-time-import"]) {
+  if (fs.existsSync(safeFile("deploy/request-import-release.json"))) found.push("deploy/request-import-release.json");
+  for (const name of ["hr-development", "hr-development-schema", "hr-recruitment", "hr-training", "comp-time-import", "request-import"]) {
     const file = `server/${name}.js`;
     if (fs.existsSync(safeFile(file))) found.push(file);
   }

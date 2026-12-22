@@ -482,7 +482,7 @@ const Store = {
       if (row.type === "earned") overtimeHours += row.hours;
       if (row.type === "used") compensatoryHours += row.hours;
     }
-    const precision = history.length ? 2 : 1;
+    const precision = history.length || ot.some(r => r.requestImport) || leaves.some(r => r.requestImport) ? 2 : 1;
     return {
       overtimeHours: Number(overtimeHours.toFixed(precision)),
       compensatoryHours: Number(compensatoryHours.toFixed(precision)),
@@ -704,7 +704,7 @@ const Store = {
       records.push({
         employeeId: e.id, name: e.name, department: e.department, position: e.position,
         building: e.building || "", company: e.company || "",
-        otHours: parseFloat(otHours.toFixed(1)), otPay: parseFloat(otPay.toFixed(2)),
+        otHours: parseFloat(otHours.toFixed(monthOT.some(r => r.requestImport) ? 2 : 1)), otPay: parseFloat(otPay.toFixed(2)),
         lvDays: lvDays, lvHours: parseFloat(lvHours.toFixed(1)), lvDeduct: parseFloat(lvDeduct.toFixed(2)),
         otRate: otRateLabel, lvRate: lvRateLabel, feeBalance: parseFloat(feeBalance.toFixed(2))
       });

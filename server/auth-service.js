@@ -61,6 +61,9 @@ function scopedSnapshot(input, user) {
   if (user.role === "building_support") result.employees = result.employees.map(employee => employee.id === user.employeeId ? employee : Object.fromEntries(Object.entries(employee).filter(([key]) => BUILDING_SUPPORT_PROFILE_FIELDS.has(key))));
   result.overtime = clone(snapshot.overtime.filter(r => user.role === "building_support" ? r.employeeId === user.employeeId : ids.has(r.employeeId)));
   result.leaveRequests = clone(snapshot.leaveRequests.filter(r => ids.has(r.employeeId)));
+  for (const list of [result.overtime, result.leaveRequests]) {
+    for (const row of list) if (row.requestImport) row.requestImport = true;
+  }
   if (Array.isArray(snapshot.compTimeHistory)) {
     result.compTimeHistory = snapshot.compTimeHistory
       .filter(row => user.role === "building_support" ? row.employeeId === user.employeeId : ids.has(row.employeeId))
@@ -215,6 +218,18 @@ function mergeSnapshot(input, incoming, user) {
   if (incoming.revision !== undefined && incoming.revision !== current.revision) fail(409, "数据已更新，请刷新后重试");
   if (user.role === "building_support" && !Number.isSafeInteger(incoming.revision)) fail(409, "综合岗保存须携带当前数据版本，请刷新后重试");
   incoming = approvalWorkflow.protectSnapshot(current, incoming);
+  // Only the import endpoint may write source identifiers and operator metadata.
+  for (const kind of ["overtime", "leaveRequests"]) {
+    if (!Array.isArray(incoming[kind])) continue;
+    const original = new Map(current[kind].map(row => [row.id, row]));
+    for (const row of incoming[kind]) {
+      const saved = original.get(row.id);
+      if (saved?.requestImport) {
+        if (saved.employeeId !== row.employeeId) fail(403, "不能变更导入申请的人员");
+        row.requestImport = saved.requestImport;
+      } else delete row.requestImport;
+    }
+  }
   if (user.role === "building_support") return mergeBuildingSupportSnapshot(current, incoming, user);
   if (user.role === "region_manager") {
     const visible = scopedSnapshot(current, user);
@@ -660,6 +675,25 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
       if (url.startsWith("/api/approvals/")) requireUser(req);
       const approvalMatch = /^\/api\/approvals\/(overtime|leaveRequests)\/([1-9][0-9]*)$/.exec(url);
       const retryMatch = /^\/api\/approvals\/notifications\/([a-f0-9-]{36})\/retry$/.exec(url);
+      const requestImport = /^\/api\/auth\/request-import\/(overtime|leaveRequests)(\/preview)?$/.exec(url);
+      if (requestImport && req.method === "POST") {
+        requireAdmin(req);
+        const body = await readJson(req, 5 * 1024 * 1024);
+        const result = await serialized(async () => {
+          const actor = requireAdmin(req);
+          const snapshot = normalizeSnapshot(await readSnapshot());
+          const prepared = require("./request-import").prepare(snapshot, requestImport[1], body, actor,
+            !!requestImport[2], validateRequest, ensureBalance);
+          if (prepared.next) {
+            requireAdmin(req);
+            writable();
+            await writeSnapshot(prepared.next);
+          }
+          return prepared.result;
+        });
+        sendJson(res, 200, { ok: true, ...result });
+        return true;
+      }
       const compTimePreview = url === "/api/auth/comp-time-import/preview";
       if ((compTimePreview || url === "/api/auth/comp-time-import") && req.method === "POST") {
         requireAdmin(req);
@@ -701,7 +735,8 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
           await writeSnapshot(result.snapshot);
           return result;
         });
-        sendJson(res, 200, { ok: true, revision: result.snapshot.revision, record: result.record, notification: result.notification && approvalWorkflow.publicNotification(result.notification) });
+        const record = result.record.requestImport ? { ...result.record, requestImport: true } : result.record;
+        sendJson(res, 200, { ok: true, revision: result.snapshot.revision, record, notification: result.notification && approvalWorkflow.publicNotification(result.notification) });
         scheduleNotifications();
       } else if (url === "/api/approvals/notifications" && req.method === "GET") {
         requireUser(req);

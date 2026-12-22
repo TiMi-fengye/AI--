@@ -123,7 +123,8 @@ const Leave = {
   render(container) {
     var records=this._records(), employees=this._employees();
     var canApply=employees.some(function(employee) { return Leave._canApply(employee.id); });
-    container.innerHTML='<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;"><h3>'+(this._isBuildingSupport()?'本楼栋请休假':this._isManager()?'请假申请':'我的请假申请')+'</h3>'+(canApply?'<button class="btn btn-primary" onclick="Leave.showApplyModal()">+ 申请请假</button>':'')+'</div>'+
+    container.innerHTML='<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;"><h3>'+(this._isBuildingSupport()?'本楼栋请休假':this._isManager()?'请假申请':'我的请假申请')+'</h3>'+(canApply?'<button class="btn btn-primary" onclick="Leave.showApplyModal()">+ 申请请假</button>':'')+
+      (Auth.isAdmin() && typeof RequestImport !== 'undefined' ? RequestImport.button('leaveRequests') : '')+'</div>'+
       (this._isBuildingSupport()?'<p style="margin-bottom:16px;color:var(--text-light);">可维护本楼栋待楼长审批的请休假内容；人员、审批状态和审批历史保持不变。已进入区域审批或已完成的申请不能编辑。</p>':'')+
       '<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">'+
       '<div class="stat-card info"><div class="stat-label">申请数量</div><div class="stat-value">'+records.length+'</div></div>'+
@@ -143,8 +144,8 @@ const Leave = {
       if (self._canEdit(r)) controls+=(controls?' ':'')+'<button class="btn btn-outline btn-sm" onclick="Leave.showEditModal('+Number(r.id)+')">编辑请休假</button>';
       if (self._canDelete(r)) controls+=(controls?' ':'')+'<button class="btn btn-danger btn-sm" onclick="Leave.delete('+Number(r.id)+')">删除</button>';
       if (self._canViewNotifications(r)) controls+=(controls?' ':'')+'<button class="btn btn-outline btn-sm" onclick="Leave.showNotifications('+Number(r.id)+')">短信通知</button>';
-      var duration=Store.isCompensatoryLeave(r)?(Number(r.hours)||0).toFixed(1)+'h':(Number(r.days)||0)+'天';
-      return '<tr><td>#'+self._escape(r.id)+'</td><td>'+self._escape(e.name)+'</td>'+(manager?'<td>'+self._escape(e.department||'-')+'</td>':'')+'<td>'+self._escape(types[r.type]||r.type)+'</td><td>'+self._escape(self._formatDateTime(r.startDate))+' ~ '+self._escape(self._formatDateTime(r.endDate))+'</td><td>'+duration+'</td><td>'+self._escape(r.reason||'-')+'</td><td>'+self._escape(self._statusLabel(r))+'</td>'+(manager?'<td>'+(controls||'-')+'</td>':'')+'</tr>';
+      var duration=Store.isCompensatoryLeave(r)?(Number(r.hours)||0).toFixed(r.requestImport ? 2 : 1)+'h':(Number(r.days)||0)+'天';
+      return '<tr><td>#'+self._escape(r.id)+'</td><td>'+self._escape(e.name)+'</td>'+(manager?'<td>'+self._escape(e.department||'-')+'</td>':'')+'<td>'+self._escape(types[r.type]||r.type)+'</td><td>'+self._escape(self._formatDateTime(r.startDate))+' ~ '+self._escape(self._formatDateTime(r.endDate))+'</td><td>'+duration+'</td><td>'+self._escape(r.reason||'-')+'</td><td>'+self._escape(self._statusLabel(r))+(r.requestImport?'<small style="display:block;color:var(--text-light);">历史导入</small>':'')+'</td>'+(manager?'<td>'+(controls||'-')+'</td>':'')+'</tr>';
     }).join('');
     return '<div class="table-responsive"><table><thead><tr><th>编号</th><th>人员</th>'+(manager?'<th>部门</th>':'')+'<th>类型</th><th>起止时间</th><th>时长</th><th>原因</th><th>状态</th>'+(manager?'<th>操作</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
   },
@@ -210,7 +211,7 @@ const Leave = {
     var remaining=Number.isFinite(value)&&value>0?value:0;
     var is420=String(employee.company==null?'':employee.company).trim()==='420';
     var message=remaining>0
-      ? '当前可用调休时长 '+remaining.toFixed(1)+' 小时。请发送调休申请邮件，走邮件审批流程；本系统申请仍需提交并等待审批。'
+      ? '当前可用调休时长 '+remaining.toFixed(2).replace(/(\.\d)0$/, '$1')+' 小时。请发送调休申请邮件，走邮件审批流程；本系统申请仍需提交并等待审批。'
       : is420
         ? '当前无可用调休时长。420人员请前往 ERP 提交法定年假、福利年假或带薪病假申请。'
         : '当前无可用调休时长。请联系楼长，在自己所属平台提交请假申请。';
@@ -249,7 +250,7 @@ const Leave = {
       if (!guidance) { this._deny(); return; }
       if (guidance.remainingHours<=0) { this._showCompensatoryGuidance(guidance,true); return; }
       if (!Number.isFinite(hours)||hours<=0) { App.toast('请填写有效的调休小时数','error'); return; }
-      if (hours>guidance.remainingHours) { App.toast('调休时长不足，当前剩余 '+guidance.remainingHours.toFixed(1)+' 小时','error'); return; }
+      if (hours>guidance.remainingHours) { App.toast('调休时长不足，当前剩余 '+guidance.remainingHours.toFixed(2).replace(/(\.\d)0$/, '$1')+' 小时','error'); return; }
       this._showCompensatoryGuidance(guidance,false);
     }
     var days=Math.floor((Date.parse(end.slice(0,10))-Date.parse(start.slice(0,10)))/86400000)+1;

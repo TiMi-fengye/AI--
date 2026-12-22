@@ -40,11 +40,12 @@ const Overtime = {
   render(container) {
     var records = this._records(), employees = this._employees(), today = App.today();
     var monthHours = records.filter(function(r) { return r.status === 'approved' && r.date && r.date.slice(0,7) === today.slice(0,7); }).reduce(function(s,r) { return s + (Number(r.hours)||0); },0);
-    container.innerHTML = '<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;"><h3>' + (this._isManager() ? '加班申请' : '我的加班申请') + '</h3><button class="btn btn-primary" onclick="Overtime.showAddModal()">+ 申请加班</button></div>' +
+    container.innerHTML = '<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;"><h3>' + (this._isManager() ? '加班申请' : '我的加班申请') + '</h3><button class="btn btn-primary" onclick="Overtime.showAddModal()">+ 申请加班</button>' +
+      (Auth.isAdmin() && typeof RequestImport !== 'undefined' ? RequestImport.button('overtime') : '') + '</div>' +
       '<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">' +
       '<div class="stat-card info"><div class="stat-label">申请数量</div><div class="stat-value">'+records.length+'</div></div>' +
       '<div class="stat-card warning"><div class="stat-label">待审批</div><div class="stat-value">'+records.filter(function(r) { return r.status==='pending'; }).length+'</div></div>' +
-      '<div class="stat-card success"><div class="stat-label">本月已批准加班</div><div class="stat-value">'+monthHours.toFixed(1)+'h</div></div></div>' +
+      '<div class="stat-card success"><div class="stat-label">本月已批准加班</div><div class="stat-value">'+monthHours.toFixed(records.some(r => r.requestImport) ? 2 : 1)+'h</div></div></div>' +
       '<div class="card"><div class="card-header"><h3>加班记录</h3><input aria-label="按加班日期筛选" type="date" class="form-control" style="max-width:180px;" value="'+this._escape(this._dateFilter)+'" onchange="Overtime.setDateFilter(this.value)"></div><div class="card-body">'+this._renderTable(records,employees)+'</div></div>';
   },
   _renderTable(records,employees) {
@@ -56,7 +57,7 @@ const Overtime = {
       if (self._canApprove(r)) controls+='<button class="btn btn-success btn-sm" onclick="Overtime.approve('+Number(r.id)+')">'+(self._approvalStage(r)==='regional'?'终审批准':'初审通过')+'</button> <button class="btn btn-danger btn-sm" onclick="Overtime.reject('+Number(r.id)+')">拒绝</button> ';
       if (self._canEdit(r)) controls+='<button class="btn btn-outline btn-sm" onclick="Overtime.showEditModal('+Number(r.id)+')">编辑</button>';
       if (self._canDelete(r)) controls+=' <button class="btn btn-danger btn-sm" onclick="Overtime.deleteRecord('+Number(r.id)+')">删除</button>';
-      return '<tr><td>'+self._escape(r.date)+'</td><td>'+self._escape(e.name)+'</td>'+(manager?'<td>'+self._escape(e.department||'-')+'</td>':'')+'<td>'+(r.overtimeType==='compensatory'?'调休加班':'费用加班')+'</td><td>'+(Number(r.hours)||0).toFixed(1)+'h</td><td>'+self._escape(r.reason||'-')+'</td><td>'+self._escape(self._statusLabel(r))+'</td>'+(manager?'<td>'+(controls||'-')+'</td>':'')+'</tr>';
+      return '<tr><td>'+self._escape(r.date)+'</td><td>'+self._escape(e.name)+'</td>'+(manager?'<td>'+self._escape(e.department||'-')+'</td>':'')+'<td>'+(r.overtimeType==='compensatory'?'调休加班':'费用加班')+'</td><td>'+(Number(r.hours)||0).toFixed(r.requestImport ? 2 : 1)+'h</td><td>'+self._escape(r.reason||'-')+'</td><td>'+self._escape(self._statusLabel(r))+(r.requestImport?'<small style="display:block;color:var(--text-light);">历史导入</small>':'')+'</td>'+(manager?'<td>'+(controls||'-')+'</td>':'')+'</tr>';
     }).join('');
     return '<div class="table-responsive"><table><thead><tr><th>日期</th><th>人员</th>'+(manager?'<th>部门</th>':'')+'<th>加班类型</th><th>时长</th><th>原因</th><th>状态</th>'+(manager?'<th>操作</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
   },
