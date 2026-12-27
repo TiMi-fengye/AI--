@@ -215,6 +215,40 @@ const Store = {
     finally { if (this._approvalPromise === pending) this._approvalPromise = null; }
   },
 
+  hasDeferredFile(employee, key) {
+    return !Object.prototype.hasOwnProperty.call(employee, key) &&
+      Array.isArray(employee._deferredFiles) && employee._deferredFiles.includes(key);
+  },
+  async readProfileFile(id, field) {
+    const epoch = this._sessionEpoch, identity = this._organizationIdentity();
+    const revision = this._revision, version = this._writeVersion, load = this._snapshotLoadSequence;
+    const response = await fetch('/api/auth/profile-file?id=' + encodeURIComponent(id) +
+      '&field=' + encodeURIComponent(field) + '&revision=' + encodeURIComponent(revision),
+      { cache: 'no-store', credentials: 'same-origin' });
+    const data = await response.json();
+    if (epoch !== this._sessionEpoch || identity !== this._organizationIdentity() || version !== this._writeVersion ||
+        load !== this._snapshotLoadSequence || revision !== this._revision) throw new Error('资料已变化，请重新操作');
+    if (!response.ok || !data.ok || data.revision !== revision || typeof data.value !== 'string') throw new Error(data.message || '读取附件失败');
+    return data.value;
+  },
+  _syncPayload(snapshot) {
+    const saved = new Map((this._lastServerSnapshot?.employees || []).map(row => [row.id, row]));
+    const employees = snapshot.employees.map(row => {
+      const copy = { ...row }, old = saved.get(row.id);
+      if (copy.resumeData === null && copy.resumeName === null) copy.resumeData = copy.resumeName = '';
+      const keep = [];
+      for (const key of ['resumeData', 'credentialData', '_resumeText']) {
+        if (this.hasDeferredFile(row, key) || (old && row[key] && row[key] === old[key])) {
+          keep.push(key);
+          delete copy[key];
+        }
+      }
+      if (keep.length) copy._deferredFiles = keep;
+      else delete copy._deferredFiles;
+      return copy;
+    });
+    return { ...snapshot, employees };
+  },
   async flushServerSync() {
     if (!this._serverSyncReady) throw new Error('数据尚未加载完成，请稍后重试');
     if (this._serverSyncTimer) { clearTimeout(this._serverSyncTimer); this._serverSyncTimer = null; }
@@ -229,9 +263,12 @@ const Store = {
           if (!current()) throw new Error('登录状态已变化，请重新登录后重试');
           const version = this._writeVersion;
           const snapshot = this.exportSnapshot();
-          const response = await fetch('/api/data/snapshot.json', {
+          const payload = this._syncPayload(snapshot);
+          // Older backends must reject a partial form instead of treating it as a full replacement.
+          const partial = payload.employees.some(row => row._deferredFiles);
+          const response = await fetch(partial ? '/api/auth/profile-sync' : '/api/data/snapshot.json', {
             method: 'POST', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot)
+            headers: { 'Content-Type': 'application/json', 'X-HR-Files': 'deferred-v1' }, body: JSON.stringify(payload)
           });
           const data = await response.json();
           if (!current()) throw new Error('登录状态已变化，请重新登录后重试');
@@ -270,7 +307,7 @@ const Store = {
     const identity = this._organizationIdentity();
     const current = () => epoch === this._sessionEpoch && sequence === this._snapshotLoadSequence && identity === this._organizationIdentity() &&
       (expectedWriteVersion === undefined || this._writeVersion === expectedWriteVersion);
-    const response = await fetch('/api/data/snapshot.json', { cache: 'no-store', credentials: 'same-origin' });
+    const response = await fetch('/api/data/snapshot.json', { cache: 'no-store', credentials: 'same-origin', headers: { 'X-HR-Files': 'deferred-v1' } });
     if (!current()) return false;
     const payload = await response.json();
     if (!current()) return false;
@@ -298,6 +335,7 @@ const Store = {
     this._organizationLoadSequence++;
     this._buildingLeadersStatus = 'idle';
     this._data = Object.create(null);
+    this._employeeSource = this._employeeIndex = null;
     this._memoryOnly = true;
     if (typeof AI !== 'undefined') AI.messages = [];
     Object.keys(localStorage).filter(key => key.startsWith(this._namespace)).forEach(key => localStorage.removeItem(key));
@@ -315,15 +353,26 @@ const Store = {
   getEmployees() { return this.get("employees") || []; },
 
   // Read only one immutable field for access checks; never clone all attachments.
-  getEmployeeBuilding(id) {
+  _lookupEmployee(id) {
     const employees = this._memoryOnly ? this._data.employees || [] : this.getEmployees();
-    const employee = employees.find(item => String(item.id) === String(id));
+    if (!this._memoryOnly) return employees.find(item => String(item.id) === String(id));
+    if (this._employeeSource !== employees) {
+      this._employeeSource = employees;
+      this._employeeIndex = new Map();
+      for (const employee of employees) {
+        const key = String(employee.id);
+        if (!this._employeeIndex.has(key)) this._employeeIndex.set(key, employee);
+      }
+    }
+    return this._employeeIndex.get(String(id));
+  },
+  getEmployeeBuilding(id) {
+    const employee = this._lookupEmployee(id);
     return employee && typeof employee.building === 'string' ? employee.building : null;
   },
 
   getEmployeeRegion(id) {
-    const employees = this._memoryOnly ? this._data.employees || [] : this.getEmployees();
-    const employee = employees.find(item => String(item.id) === String(id));
+    const employee = this._lookupEmployee(id);
     return employee && typeof employee.region === 'string' ? employee.region : null;
   },
 
@@ -653,7 +702,9 @@ const Store = {
   refreshRates() {
     var self = this;
     var emps = this.getEmployees();
-    function empOf(id) { return emps.find(function(e){ return e.id === id; }); }
+    const employeesById = new Map();
+    for (const emp of emps) if (!employeesById.has(emp.id)) employeesById.set(emp.id, emp);
+    function empOf(id) { return employeesById.get(id); }
     var ot = this.getOvertime();
     var otChanged = false;
     for (var i = 0; i < ot.length; i++) {

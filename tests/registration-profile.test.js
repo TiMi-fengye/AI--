@@ -190,3 +190,26 @@ test('工号可搜索且仍受原有楼栋筛选限制', () => {
   context.Employees.filter();
   assert.deepEqual(rows.map(row => row.style.display), ['', 'none', 'none']);
 });
+
+
+test('编辑资料按需下载，保留未改动附件并允许明确移除', async () => {
+  const { context, employees } = environment();
+  Object.assign(employees[0], { resumeName:'a.txt', credentialName:'b.png', _deferredFiles:['resumeData','credentialData'] });
+  context.Store.hasDeferredFile = (row,key) => row._deferredFiles.includes(key);
+  let calls = 0, clicks = 0;
+  context.Store.readProfileFile = async (id,field) => {
+    assert.equal(id, 11); assert.equal(field, 'credentialData'); calls++;
+    return 'data:image/png;base64,QUJD';
+  };
+  context.document.createElement = () => ({ click() { clicks++; } });
+  context.Employees.showEditModal(11);
+  const form = context.Employees.readFormData();
+  assert.equal(calls, 0);
+  assert.equal('resumeData' in form, false);
+  assert.equal('credentialData' in form, false);
+  await context.Employees.downloadPendingCredential();
+  assert.equal(calls, 1); assert.equal(clicks, 1);
+  context.Employees.clearPendingResume();
+  assert.equal(context.Employees.readFormData().resumeData, '');
+  assert.equal('credentialData' in context.Employees.readFormData(), false);
+});

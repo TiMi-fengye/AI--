@@ -17,7 +17,10 @@ const EmpProfile = {
     if (this._initDone) return;
     this._initDone=true;
     var self=this;
-    var observer=new MutationObserver(function() { self._addButtons(); });
+    var observer=new MutationObserver(function(changes) {
+      if (changes.some(change => Array.from(change.addedNodes).some(node =>
+        node.nodeType===1 && (node.matches('.emp-row') || node.querySelector('.emp-row'))))) self._addButtons();
+    });
     observer.observe(document.body,{childList:true,subtree:true});
     setTimeout(function() { self._addButtons(); },500);
   },
@@ -37,7 +40,7 @@ const EmpProfile = {
     var emp=this._employee(id,false);
     if (!emp) return;
     id=Number(emp.id);
-    var hasResume=this._safeResumeData(emp.resumeData), hasProfile=!!emp.aiProfile, canEdit=typeof Auth.canEditEmployeeProfile==='function' ? Auth.canEditEmployeeProfile(id) : Auth.canManageEmployee(id), canAnalyze=Auth.isAdmin()&&canEdit;
+    var hasResume=this._safeResumeData(emp.resumeData)||Store.hasDeferredFile?.(emp,'resumeData'), hasProfile=!!emp.aiProfile, canEdit=typeof Auth.canEditEmployeeProfile==='function' ? Auth.canEditEmployeeProfile(id) : Auth.canManageEmployee(id), canAnalyze=Auth.isAdmin()&&canEdit;
     var fields={姓名:emp.name,工号:emp.employeeNo,性别:emp.gender,部门:emp.department,职位:emp.position,手机:emp.phone,区域:emp.region,机房:emp.room,楼栋:emp.building,邮箱:emp.email,入职日期:emp.joinDate};
     var html='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">'+Object.keys(fields).map(function(label) {
       return '<div class="form-group"><label>'+Auth.escape(label)+'</label><div style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;">'+Auth.escape(fields[label]||'-')+'</div></div>';
@@ -111,9 +114,14 @@ const EmpProfile = {
       App.toast('AI简介已生成','success'); App.closeModal();
     } catch(error) { if (valid()) App.toast(error.message||'AI请求失败','error'); }
   },
-  downloadResume(id) {
+  async downloadResume(id) {
     var emp=this._employee(id,false);
     if (!emp) return;
+    if (Store.hasDeferredFile?.(emp,'resumeData')) {
+      try { emp.resumeData=await Store.readProfileFile(id,'resumeData'); }
+      catch(error) { App.toast(error.message,'error'); return; }
+      if (!this._employee(id,false)) return;
+    }
     if (!this._safeResumeData(emp.resumeData)) { App.toast('附件格式无效，无法下载','error'); return; }
     var link=document.createElement('a');
     link.href=emp.resumeData; link.download=String(emp.resumeName||'resume').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
@@ -129,9 +137,15 @@ const EmpProfile = {
     try { await Store.flushServerSync(); App.toast('已删除','info'); App.closeModal(); }
     catch(error) { App.toast(error.message||'保存失败','error'); }
   },
-  analyzeResume(id) {
+  async analyzeResume(id) {
     if (!this._canAnalyze(id)) return;
     var emp=this._employee(id,false);
+    if (Store.hasDeferredFile?.(emp,'_resumeText')) {
+      const input=document.getElementById('resumeFileInput');
+      try { emp._resumeText=await Store.readProfileFile(id,'_resumeText'); }
+      catch(error) { App.toast(error.message,'error'); return; }
+      if (!this._canAnalyze(id)||input!==document.getElementById('resumeFileInput')) return;
+    }
     if (emp._resumeText && /\.(?:txt|docx)$/i.test(emp.resumeName||'') && !/[\x00-\x08\x0b\x0c\x0e-\x1f\uFFFD]/.test(emp._resumeText)) return this._doAutoAnalyze(id,emp._resumeText);
     App.openModal('AI 分析简历','<p>粘贴简历内容，系统将分析并生成人员简介：</p><textarea class="form-control" id="resumeText" rows="10" placeholder="请粘贴简历内容"></textarea>',
       '<button class="btn btn-primary" onclick="EmpProfile._doAnalyze('+Number(id)+')">开始分析</button><button class="btn btn-outline" onclick="App.closeModal()">取消</button>');

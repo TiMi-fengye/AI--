@@ -69,17 +69,28 @@ function createMySQLAuthStore(store, { isReadOnly = () => false } = {}) {
       if (Number(result[0].count)) fail(409, "关系化账号或组织目标已有数据，停止迁移");
     }
   }
-  async function readUsers() { return transaction(async () => {
+  // Standalone reads use one consistent view without taking the global write lock.
+  const readOnly = action => store.readTransaction ? store.readTransaction(action) : transaction(action);
+  function assignments(rows) {
+    const grouped = new Map();
+    for (const row of rows) {
+      if (!grouped.has(row.username)) grouped.set(row.username, []);
+      grouped.get(row.username).push(row.value);
+    }
+    return grouped;
+  }
+  async function readUsers() { return readOnly(async () => {
     const accounts = await rows("SELECT username,row_order,name,role,employee_id,phone,password_hash,password_salt,created_at,CAST(field_presence AS CHAR) AS field_presence,CAST(extra_fields AS CHAR) AS extra_fields FROM hr_accounts ORDER BY row_order, username");
     const buildings = await rows("SELECT * FROM hr_account_buildings ORDER BY username, ordinal");
     const regions = await rows("SELECT * FROM hr_account_regions ORDER BY username, ordinal");
+    const byBuilding = assignments(buildings), byRegion = assignments(regions);
     const result = Object.create(null);
     for (const row of accounts) {
       const user = restore(row, ACCOUNT_FIELDS);
       if (Object.hasOwn(user, "employeeId") && user.employeeId !== null) user.employeeId = Number(user.employeeId);
       const presence = decoded(row.field_presence);
-      if (presence.includes("buildings")) user.buildings = buildings.filter(item => item.username === row.username).map(item => item.value);
-      if (presence.includes("regions")) user.regions = regions.filter(item => item.username === row.username).map(item => item.value);
+      if (presence.includes("buildings")) user.buildings = byBuilding.get(row.username) || [];
+      if (presence.includes("regions")) user.regions = byRegion.get(row.username) || [];
       result[row.username] = user;
     }
     if ([...buildings, ...regions].some(row => !Object.hasOwn(result, row.username))) fail(503, "MySQL账号授权记录存在无效关联");
@@ -100,7 +111,7 @@ function createMySQLAuthStore(store, { isReadOnly = () => false } = {}) {
     }
     for (let order = 0; order < entries.length; order++) {
       const [username, user] = entries[order], old = before[username];
-      if (!isDeepStrictEqual(old, user) || previousOrder.indexOf(username) !== order) {
+      if (!isDeepStrictEqual(old, user) || previousOrder[order] !== username) {
         await store.query("INSERT INTO hr_accounts (username,row_order,name,role,employee_id,phone,password_hash,password_salt,created_at,field_presence,extra_fields) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE row_order=VALUES(row_order),name=VALUES(name),role=VALUES(role),employee_id=VALUES(employee_id),phone=VALUES(phone),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),created_at=VALUES(created_at),field_presence=VALUES(field_presence),extra_fields=VALUES(extra_fields)", prepared[order]); changed = true;
       }
       for (const [field, table] of [["buildings", "hr_account_buildings"], ["regions", "hr_account_regions"]]) {
@@ -111,7 +122,7 @@ function createMySQLAuthStore(store, { isReadOnly = () => false } = {}) {
     }
     if (changed) await store.query("UPDATE hr_auth_meta SET revision = revision + 1 WHERE meta_key = 'users'");
   }); }
-  async function readOrganization() { return transaction(async () => {
+  async function readOrganization() { return readOnly(async () => {
     const meta = (await rows("SELECT meta_key,revision,schema_version,CAST(field_presence AS CHAR) AS field_presence,CAST(extra_fields AS CHAR) AS extra_fields FROM hr_auth_meta WHERE meta_key = 'organization'"))[0];
     if (!meta) fail(503, "MySQL组织配置尚未显式迁移");
     // These non-null defaults are control metadata, not newly assigned business

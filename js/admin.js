@@ -38,8 +38,22 @@ const Admin = {
     App.navigate('admin');
   },
 
-  exportData() {
+  async exportData() {
     var d = Store.exportSnapshot ? Store.exportSnapshot() : { employees: Store.getEmployees(), attendance: Store.getAttendance(), leaveRequests: Store.getLeaveRequests(), departments: Store.getDepartments(), exportedAt: new Date().toISOString() };
+    if (d.employees.some(row => row._deferredFiles)) {
+      const epoch = Store._sessionEpoch, identity = Store._organizationIdentity();
+      try {
+        await Store.flushServerSync();
+        const revision = Store._revision, version = Store._writeVersion;
+        const response = await fetch('/api/data/snapshot.json', {credentials:'same-origin',cache:'no-store'});
+        const full = await response.json();
+        if (!response.ok || epoch !== Store._sessionEpoch || identity !== Store._organizationIdentity() ||
+            !Auth.isAdmin() || version !== Store._writeVersion || revision !== full.revision || revision !== Store._revision ||
+            !Array.isArray(full.employees) || full.employees.some(row => row._deferredFiles)) throw new Error();
+        d.employees = full.employees;
+        d.revision = revision;
+      } catch (_) { App.toast('未能读取完整附件，请刷新后重试','error'); return; }
+    }
     var b = new Blob([JSON.stringify(d, null, 2)], {type:'application/json'});
     var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'backup_' + App.today() + '.json'; a.click();
     App.toast('已导出', 'success');

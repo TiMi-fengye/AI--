@@ -106,7 +106,7 @@ test("the publisher Node wrapper runs the original CLI on actual MySQL, preserve
   let pool;
   try {
     fs.mkdirSync(code); fs.mkdirSync(data); fs.mkdirSync(bin);
-    for (const name of ["mysql-store.js", "mysql-auth-store.js", "migrate-mysql.js"]) fs.copyFileSync(path.join(__dirname, "../server", name), path.join(code, name));
+    for (const name of ["mysql-store.js", "mysql-auth-store.js", "migrate-mysql.js"]) fs.copyFileSync(path.join(__dirname, name === "migrate-mysql.js" ? "../server" : "fixtures/mysql-20261125", name), path.join(code, name));
     fs.symlinkSync(path.resolve(__dirname, "../server/node_modules"), path.join(code, "node_modules"), "dir");
     fs.writeFileSync(path.join(code, "config.json"), JSON.stringify({ mysql: { enabled: true, ...options, database } }), { mode: 0o600 });
     const users = { synthetic_admin: { name: "合成包装器管理员", role: "admin", phone: 42, passwordHash: "SYNTHETIC_HASH_SENTINEL", passwordSalt: "SYNTHETIC_SALT_SENTINEL", buildings: [], regions: [] } };

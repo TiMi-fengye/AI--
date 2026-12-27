@@ -76,16 +76,39 @@ test("real MySQL accounts and organization retain every field, share business tr
     // Real HTTP registration uses the same SQL unit of work, not filesystem
     // accounts. Cross-instance account changes must affect the next request.
     for (const name of ["auth-users.json", "organization-settings.json"]) fs.writeFileSync(path.join(directory, name), "not SQL runtime state");
-    const service = createAuthService({ dataDir: directory, authStore: accounts, isReadOnly: () => readonly, readSnapshot: () => store.read(), writeSnapshot: next => store.write(next, { expectedRevision: next.revision - 1 }) });
+    const service = createAuthService({ dataDir: directory, authStore: accounts, isReadOnly: () => readonly, registerEmployee: store.registerEmployee, readSnapshot: store.read, writeSnapshot: store.write });
     server = http.createServer(async (req, res) => { if (!(await service.handle(req, res, new URL(req.url, "http://localhost").pathname))) { res.writeHead(404); res.end(); } });
     server.listen(0, "127.0.0.1"); await once(server, "listening");
     const base = "http://127.0.0.1:" + server.address().port;
-    async function request(route, method = "GET", body, cookie = "") {
-      const response = await fetch(base + route, { method, headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    async function request(route, method = "GET", body, cookie = "", compact = false) {
+      const response = await fetch(base + route, { method, headers: { ...(compact ? { "X-HR-Files": "deferred-v1" } : {}), ...(body ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: response.status, data: await response.json(), cookie: response.headers.get("set-cookie")?.split(";")[0] };
     }
     const login = await request("/api/auth/login", "POST", { username: "admin", password }); assert.equal(login.status, 200);
     assert.equal((await request("/api/auth/users", "GET", undefined, login.cookie)).status, 200);
+    const listing = await request("/api/data/snapshot.json", "GET", undefined, login.cookie, true);
+    assert.deepEqual(listing.data.employees[0]._deferredFiles, ["resumeData"]);
+    assert.equal(listing.data.employees[0].resumeData, undefined);
+    const employeeFile = await request("/api/auth/profile-file?id=1&field=resumeData&revision=" + listing.data.revision, "GET", undefined, login.cookie);
+    assert.equal(employeeFile.data.value, source.employees[0].resumeData);
+    listing.data.employees[0].position = "测试职位";
+    mutations.length = 0;
+    const savedProfile = await request("/api/auth/profile-sync", "POST", listing.data, login.cookie, true);
+    assert.equal(savedProfile.status, 200);
+    const updates = mutations.filter(row => row.sql.includes("UPDATE " + String.fromCharCode(96) + "hr_employees"));
+    assert.equal(updates.length, 1);
+    assert.doesNotMatch(updates[0].sql, /v_resume_data/);
+    const employee = (await store.read()).employees[0];
+    assert.equal(employee.position, "测试职位");
+    assert.equal(employee.resumeData, source.employees[0].resumeData);
+    assert.ok(!Object.hasOwn(employee, "_deferredFiles"));
+    assert.equal((await request("/api/auth/profile-sync", "POST", listing.data, login.cookie, true)).status, 409);
+    const beforeFailure = await store.read();
+    await assert.rejects(store.transaction(async () => {
+      await store.registerEmployee({ name: "事务回滚", phone: "13800000998" });
+      throw new Error("simulate account failure");
+    }), /simulate account failure/);
+    assert.deepEqual(await store.read(), beforeFailure);
     for (const [kind, row] of [
       ["overtime", { employeeNo:"00001", overtimeType:"调休加班", date:"2026-08-12", hours:3.25, status:"已批准", sourceId:"ot-test" }],
       ["leaveRequests", { employeeNo:"00001", type:"调休请假", startDate:"2026-08-13 09:15", endDate:"2026-08-13 10:30", hours:1.25, status:"已批准", sourceId:"lv-test" }]
@@ -106,7 +129,12 @@ test("real MySQL accounts and organization retain every field, share business tr
     const secondStore = createMySQLStore(pool), secondAccounts = createMySQLAuthStore(secondStore);
     await secondStore.transaction(async () => { const current = await secondAccounts.readUsers(); current.admin.role = "user"; await secondAccounts.writeUsers(current); });
     assert.equal((await request("/api/auth/users", "GET", undefined, login.cookie)).status, 403);
+    mutations.length = 0;
     const registered = await request("/api/auth/register", "POST", { phone: "13800000203", password, employee: { name: "SQL原子注册" } }); assert.equal(registered.status, 201);
+    assert.equal(mutations.filter(row => row.sql.startsWith("INSERT INTO hr_employees ")).length, 1);
+    assert.ok(!mutations.some(row => /UPDATE .hr_employees|hr_sync_properties|hr_update_logs/.test(row.sql)));
+    assert.equal((await request("/api/auth/register", "POST", { phone: "13800000201", password, employee: { name: "查重" } })).status, 409);
+    assert.equal((await store.read()).employees[0].resumeData, source.employees[0].resumeData);
     const registeredUser = (await accounts.readUsers())["13800000203"];
     assert.ok((await store.read()).employees.some(employee => employee.id === registeredUser.employeeId));
     for (const name of ["auth-users.json", "organization-settings.json"]) assert.equal(fs.readFileSync(path.join(directory, name), "utf8"), "not SQL runtime state");

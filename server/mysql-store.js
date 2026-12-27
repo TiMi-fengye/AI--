@@ -32,6 +32,7 @@ const descriptors = Object.fromEntries(Object.entries(definitions).map(([key, [t
 const TABLES = Object.freeze([META_TABLE, ...Object.values(descriptors).map(d => d.table)]);
 const quote = name => "`" + name + "`";
 const column = field => "v_" + field.replace(/^_/, "").replace(/[A-Z]/g, c => "_" + c.toLowerCase());
+const fileColumns = new Set(["resumeData", "credentialData", "_resumeText"].map(column));
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 function put(object, key, value) { Object.defineProperty(object, key, { value, enumerable: true, configurable: true, writable: true }); }
@@ -245,52 +246,105 @@ function createMySQLStore(pool, { isReadOnly = () => false } = {}) {
       await conn.query("INSERT IGNORE INTO `hr_schema_meta` (`id`,`schema_version`,`initialized`,`revision`) VALUES (1,?,0,0)", [SCHEMA_VERSION]);
     } finally { conn.release(); }
   }
-  async function readTables() {
+  async function readTables({ fileToken, directory, fileEmployeeId } = {}) {
     const tables = {};
     for (const descriptor of Object.values(descriptors)) {
+      if (fileEmployeeId && descriptor !== descriptors.employees) continue;
+      if (directory && descriptor !== descriptors.employees && descriptor !== descriptors.departments) continue;
       const fields = ["row_key", "ordinal", "parent_key", "parent_kind", "item_key", "row_kind", "field_state", "extras", "scalar_value", ...descriptor.fields.map(column)];
       // mysql2 may decode a JSON string to a JavaScript string. CAST makes JSON
       // decoding unambiguous even for a department that itself looks like JSON.
-      const select = fields.map(field => jsonColumns.has(field) ? "CAST(" + quote(field) + " AS CHAR) AS " + quote(field) : quote(field)).join(",");
-      const [rows] = await query("SELECT " + select + " FROM " + quote(descriptor.table) + " ORDER BY `ordinal`,`row_key`"); tables[descriptor.table] = rows;
+      const values = [];
+      const select = fields.map(field => {
+        if (fileToken && fileColumns.has(field)) {
+          values.push(fileToken);
+          const name = quote(field);
+          return "IF(OCTET_LENGTH(" + name + ") > 0, ?, " + name + ") AS " + name;
+        }
+        return jsonColumns.has(field) ? "CAST(" + quote(field) + " AS CHAR) AS " + quote(field) : quote(field);
+      }).join(",");
+      if (fileEmployeeId) values.push(String(fileEmployeeId));
+      const where = fileEmployeeId ? " WHERE `v_id` = ?" : "";
+      const [rows] = await query("SELECT " + select + " FROM " + quote(descriptor.table) + where + " ORDER BY `ordinal`,`row_key`", values);
+      tables[descriptor.table] = rows;
     }
     return tables;
   }
-  async function readInside() { const state = await meta(); return decodeBundle(await readTables(), state.revision); }
-  async function read() {
-    if (context.getStore()) return readInside();
+  async function readTransaction(action) {
+    if (context.getStore()) return action();
     const conn = await pool.getConnection();
     try {
       await conn.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); await conn.beginTransaction();
-      const result = await withConnection(conn, readInside); await conn.commit(); return result;
+      const result = await withConnection(conn, action); await conn.commit(); return result;
     } catch (error) { try { await conn.rollback(); } catch (_) {} throw error; }
     finally { conn.release(); }
   }
-  async function synchronize(tables) {
-    const oldTables = await readTables();
+  async function read(options = {}) {
+    return readTransaction(async () => {
+      const { revision } = await meta(), tables = await readTables(options);
+      if (options.fileEmployeeId || options.directory) {
+        const employees = tables.hr_employees.map(row => decodedRow(descriptors.employees, row));
+        const departments = (tables.hr_departments || []).map(row => decodedRow(descriptors.departments, row));
+        return { revision, employees, departments };
+      }
+      return decodeBundle(tables, revision);
+    });
+  }
+  // Registration shares the account transaction and the same revision lock as all writes.
+  async function registerEmployee(employee) {
+    connection();
+    writable();
+    const state = await meta(true);
+    requireValue(state.initialized === 1 && Number.isSafeInteger(state.revision + 1), 503, "人员数据库尚未就绪");
+    const [properties] = await query("SELECT v_kind FROM hr_sync_properties WHERE v_name = 'employees'");
+    if (!properties.length) return null; // Empty legacy database: create the collection via the regular writer.
+    requireValue(properties.length === 1 && properties[0].v_kind === "collection", 503, "人员集合标记无效");
+    const [duplicate] = await query("SELECT 1 FROM hr_employees WHERE v_phone = ? LIMIT 1", [employee.phone]);
+    requireValue(!duplicate.length, 409, "该手机号已有人员档案，请联系管理员绑定账号");
+    const [rows] = await query("SELECT v_id, ordinal FROM hr_employees");
+    const id = rows.reduce((max, row) => Math.max(max, Number(row.v_id) + 1 || 1), Date.now());
+    const ordinal = rows.reduce((max, row) => Math.max(max, Number(row.ordinal) + 1), 0);
+    requireValue(Number.isSafeInteger(id), 409, "人员编号无效，请联系管理员");
+    const record = { ...employee, id };
+    const row = sqlRow(encodedRow(descriptors.employees, record, entityKey(record, ordinal), ordinal));
+    const fields = Object.keys(row);
+    await query("INSERT INTO hr_employees (" + fields.map(quote).join(",") + ") VALUES (" + fields.map(() => "?").join(",") + ")", fields.map(field => row[field]));
+    await query("UPDATE hr_schema_meta SET revision = ? WHERE id = 1", [state.revision + 1]);
+    return id;
+  }
+  async function synchronize(tables, fileToken) {
+    const oldTables = await readTables({ fileToken });
     // No foreign-key cascades: legacy orphan records and their IDs are retained.
     for (const table of TABLES.slice(1)) {
       const before = new Map(oldTables[table].map(row => [row.row_key, row]));
       const after = new Map(tables[table].map(row => [row.row_key, row]));
       for (const key of before.keys()) if (!after.has(key)) await query("DELETE FROM " + quote(table) + " WHERE `row_key` = ?", [key]);
       for (const [key, row] of after) {
+        // A private per-write token may only keep the same physical column on the same row.
+        const keep = new Set();
+        if (fileToken && table === "hr_employees") {
+          for (const field of fileColumns) if (row[field] === fileToken) {
+            requireValue(before.get(key)?.[field] === fileToken, 409, "附件对应的人员已变化，请刷新后重试");
+            keep.add(field);
+          }
+        }
         if (before.has(key) && comparable(before.get(key)) === comparable(row)) continue;
         const record = row, fields = Object.keys(record);
         if (before.has(key)) {
-          const changed = fields.filter(field => field !== "row_key");
+          const changed = fields.filter(field => field !== "row_key" && !keep.has(field));
           await query("UPDATE " + quote(table) + " SET " + changed.map(field => quote(field) + " = ?").join(",") + " WHERE `row_key` = ?", [...changed.map(field => record[field]), key]);
         } else await query("INSERT INTO " + quote(table) + " (" + fields.map(quote).join(",") + ") VALUES (" + fields.map(() => "?").join(",") + ")", fields.map(field => record[field]));
       }
     }
   }
-  async function write(next, { expectedRevision = next && next.revision - 1 } = {}) {
+  async function write(next, { expectedRevision = next && next.revision - 1, fileToken } = {}) {
     const encoded = encodeBundle(next);
     return transaction(async () => {
       writable();
       const current = await meta(true);
       requireValue(current.initialized === 1, 503, "MySQL关系表尚未完成迁移");
       requireValue(Number.isSafeInteger(expectedRevision) && expectedRevision === current.revision && encoded.revision === current.revision + 1, 409, "数据已更新，请刷新后重试");
-      await synchronize(encoded.tables);
+      await synchronize(encoded.tables, fileToken);
       await query("UPDATE `hr_schema_meta` SET `revision` = ? WHERE `id` = 1", [encoded.revision]);
       return { revision: encoded.revision };
     });
@@ -317,7 +371,7 @@ function createMySQLStore(pool, { isReadOnly = () => false } = {}) {
     return transaction(async () => { await stageLegacyBundle(bundle); if (beforeCommit) await beforeCommit(); return completeMigration(bundle); });
   }
   async function stats() { const state = await meta(), result = {}; for (const table of TABLES.slice(1)) { const [rows] = await query("SELECT COUNT(*) AS `count` FROM " + quote(table)); result[table] = Number(rows[0].count); } return { schemaVersion: SCHEMA_VERSION, revision: state.revision, initialized: state.initialized === 1, tables: result }; }
-  return { createSchema, verifyInitialized, read, readBundle: read, write, writeBundle: write, transaction, withConnection, connection, query, assertTargetEmpty, stageLegacyBundle, verifyBundle, completeMigration, migrateFromLegacy, stats, exportForRollback: read };
+  return { createSchema, verifyInitialized, read, readBundle: read, write, writeBundle: write, transaction, readTransaction, registerEmployee, withConnection, connection, query, assertTargetEmpty, stageLegacyBundle, verifyBundle, completeMigration, migrateFromLegacy, stats, exportForRollback: read };
 }
 
 module.exports = { SCHEMA_VERSION, META_TABLE, TABLES, COLLECTIONS, createMySQLStore, normalizeBundle, schemaStatements, encodeBundle, decodeBundle, stable, StorageError };

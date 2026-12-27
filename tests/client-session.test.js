@@ -109,7 +109,13 @@ test('大附件以内存为当前数据源，不依赖浏览器localStorage配�
   assert.equal(person.localStorage.getItem('personnel_management_employees'), null);
   await person.Store.flushServerSync();
   await person.Store.restoreFromServer();
-  assert.equal(person.Store.getEmployees()[0].resumeData.length, data.length);
+  assert.equal(person.Store.getEmployees()[0].resumeData, undefined);
+  assert.ok(person.Store.hasDeferredFile(person.Store.getEmployees()[0], 'resumeData'));
+  assert.equal(await person.Store.readProfileFile(employeeId, 'resumeData'), data);
+  person.Store.updateEmployee(employeeId, { position: '值班' });
+  await person.Store.flushServerSync();
+  assert.equal(await person.Store.readProfileFile(employeeId, 'resumeData'), data);
+  assert.equal(person.localStorage.getItem('personnel_management_employees'), null);
 });
 
 test('保存被拒绝仍可退出，清除个人缓存并使服务端会话失效', async () => {

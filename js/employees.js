@@ -373,8 +373,8 @@ const Employees = {
     if (!emp) return;
     if (!this._canEditProfile(id)) { App.toast('无权维护此人员', 'warning'); return; }
     this._editReturnPage = returnPage || (App.currentPage === 'profile' ? 'profile' : 'employees');
-    this._pendingResume = { data: emp.resumeData || '', name: emp.resumeName || '' };
-    this._pendingCredential = { data: emp.credentialData || '', name: emp.credentialName || '' };
+    this._pendingResume = { data: emp.resumeData || '', name: emp.resumeName || '', deferred: Store.hasDeferredFile?.(emp, 'resumeData') && id };
+    this._pendingCredential = { data: emp.credentialData || '', name: emp.credentialName || '', deferred: Store.hasDeferredFile?.(emp, 'credentialData') && id };
     this._resumeText = '';
     this._resumeEpoch++;
     App.openModal(this._editReturnPage === 'profile' ? '维护我的资料' : '编辑人员', this._formHtml(emp),
@@ -387,12 +387,12 @@ const Employees = {
     var c = this._pendingCredential || { data: '', name: '' };
     var rd = document.getElementById('empResumeDownload');
     var rc = document.getElementById('empResumeClear');
-    if (rd) rd.style.display = r.data ? '' : 'none';
-    if (rc) rc.style.display = r.data ? '' : 'none';
+    if (rd) rd.style.display = r.data || r.deferred ? '' : 'none';
+    if (rc) rc.style.display = r.data || r.deferred ? '' : 'none';
     var cd = document.getElementById('empCredentialDownload');
     var cc = document.getElementById('empCredentialClear');
-    if (cd) cd.style.display = c.data ? '' : 'none';
-    if (cc) cc.style.display = c.data ? '' : 'none';
+    if (cd) cd.style.display = c.data || c.deferred ? '' : 'none';
+    if (cc) cc.style.display = c.data || c.deferred ? '' : 'none';
   },
 
   pickResume(ev) {
@@ -544,11 +544,19 @@ const Employees = {
     return text;
   },
 
-  downloadPendingResume() {
-    var r = this._pendingResume;
-    if (!r || !r.data) return;
-    var a = document.createElement('a');
-    a.href = r.data; a.download = r.name || 'resume'; a.click();
+  downloadPendingResume() { return this._downloadPending('_pendingResume', 'resumeData', 'resume'); },
+  async _downloadPending(slot, field, fallback) {
+    const pending = this[slot], form = document.getElementById('empId');
+    if (!pending || pending.loading) return;
+    pending.loading = true;
+    try {
+      const data = pending.deferred ? await Store.readProfileFile(pending.deferred, field) : pending.data;
+      if (pending !== this[slot] || form !== document.getElementById('empId')) return;
+      if (!/^data:[^,]*;base64,/i.test(data)) throw new Error('附件格式无效');
+      const link = document.createElement('a');
+      link.href = data; link.download = pending.name || fallback; link.click();
+    } catch (error) { App.toast(error.message || '附件下载失败', 'error'); }
+    finally { pending.loading = false; }
   },
 
   clearPendingResume() {
@@ -560,12 +568,7 @@ const Employees = {
     this._syncAttachmentButtons();
   },
 
-  downloadPendingCredential() {
-    var c = this._pendingCredential;
-    if (!c || !c.data) return;
-    var a = document.createElement('a');
-    a.href = c.data; a.download = c.name || 'credential'; a.click();
-  },
+  downloadPendingCredential() { return this._downloadPending('_pendingCredential', 'credentialData', 'credential'); },
 
   clearPendingCredential() {
     this._pendingCredential = { data: '', name: '' };
@@ -632,14 +635,18 @@ const Employees = {
       leaveDate: g('empLeaveDate'),
       aiProfile: g('empAiProfile').trim()
     };
-    if (this._pendingResume && this._pendingResume.data) {
+    if (this._pendingResume?.deferred) {
+      data.resumeName = this._pendingResume.name;
+    } else if (this._pendingResume && this._pendingResume.data) {
       data.resumeData = this._pendingResume.data;
       data.resumeName = this._pendingResume.name;
     } else {
       data.resumeData = '';
       data.resumeName = '';
     }
-    if (this._pendingCredential && this._pendingCredential.data) {
+    if (this._pendingCredential?.deferred) {
+      data.credentialName = this._pendingCredential.name;
+    } else if (this._pendingCredential && this._pendingCredential.data) {
       data.credentialData = this._pendingCredential.data;
       data.credentialName = this._pendingCredential.name;
     } else {
@@ -668,6 +675,8 @@ const Employees = {
       App.toast('请选择本人负责的楼栋', 'warning'); return;
     }
     var original = id && Store.getEmployees().find(function(e) { return e.id === id; });
+    if (original && 'resumeData' in data && data.resumeData !== original.resumeData &&
+        (original._resumeText || Store.hasDeferredFile?.(original, '_resumeText'))) data._resumeText = this._resumeText || '';
     if (this._isBuildingSupport() && (!original || data.building !== (original.building || ''))) {
       App.toast('综合岗不能变更人员楼栋', 'error'); return;
     }

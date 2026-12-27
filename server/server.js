@@ -253,14 +253,15 @@ const auth = createAuthService({
   authStore: authPersistence,
   isReadOnly: isMigrationReadOnly,
   storageStatus: () => ({ backend: STORAGE_MODE === "mysql" ? "mysql" : "file", model: STORAGE_MODE === "mysql" ? "relational" : "development", readOnly: isMigrationReadOnly() }),
-  readSnapshot: async () => {
-    if (STORAGE_MODE === "mysql") { await initMySQL(); return MYSQL_STORE.read(); }
+  registerEmployee: STORAGE_MODE === "mysql" ? employee => MYSQL_STORE.registerEmployee(employee) : null,
+  readSnapshot: async options => {
+    if (STORAGE_MODE === "mysql") { await initMySQL(); return MYSQL_STORE.read(options); }
     try { return JSON.parse(await fs.promises.readFile(snapshotFilePath(), "utf8")); }
     catch (error) { if (error.code === "ENOENT") return null; throw error; }
   },
-  writeSnapshot: async snapshot => {
+  writeSnapshot: async (snapshot, { fileToken } = {}) => {
     requireWritableStorage();
-    if (STORAGE_MODE === "mysql") { await initMySQL(); await MYSQL_STORE.write(snapshot, { expectedRevision: snapshot.revision - 1 }); }
+    if (STORAGE_MODE === "mysql") { await initMySQL(); await MYSQL_STORE.write(snapshot, { expectedRevision: snapshot.revision - 1, fileToken }); }
     else writeAtomic(snapshotFilePath(), snapshot);
   }
 });

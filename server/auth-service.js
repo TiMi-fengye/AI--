@@ -212,6 +212,37 @@ function mergeBuildingSupportSnapshot(current, incoming, user) {
   next.revision = current.revision + 1;
   return next;
 }
+const PROFILE_FILES = ["resumeData", "credentialData", "_resumeText"];
+function deferredView(input, user) {
+  // Always apply role and field restrictions before exposing even file presence.
+  const result = scopedSnapshot(input, user);
+  for (const employee of result.employees) {
+    delete employee._deferredFiles;
+    const keys = PROFILE_FILES.filter(key => typeof employee[key] === "string" && employee[key]);
+    if (keys.length) employee._deferredFiles = keys;
+    for (const key of keys) delete employee[key];
+  }
+  return result;
+}
+function retainFiles(input, incoming, user) {
+  if (!Array.isArray(incoming?.employees)) return;
+  const current = normalizeSnapshot(input);
+  const allowed = new Map(visibleEmployees(current, user).map(employee => [employee.id, employee]));
+  for (const employee of incoming.employees) {
+    if (!employee || !Object.hasOwn(employee, "_deferredFiles")) continue;
+    const saved = allowed.get(employee.id);
+    if (!saved || (user.role === "region_manager" && user.employeeId !== employee.id)) fail(403, "无权保留此人员附件");
+    if (incoming.revision !== current.revision) fail(409, "数据已更新，请刷新后重试");
+    if (!Array.isArray(employee._deferredFiles) || employee._deferredFiles.length > PROFILE_FILES.length) fail(400, "附件信息无效");
+    for (const key of employee._deferredFiles) {
+      if (!PROFILE_FILES.includes(key)) fail(400, "附件字段无效");
+      if (Object.hasOwn(employee, key)) continue; // Explicit replace or delete.
+      if (typeof saved[key] !== "string" || !saved[key]) fail(409, "人员附件已变化，请刷新后重试");
+      employee[key] = saved[key];
+    }
+    delete employee._deferredFiles;
+  }
+}
 function mergeSnapshot(input, incoming, user) {
   const current = normalizeSnapshot(input);
   if (!incoming || !Array.isArray(incoming.employees)) fail(400, "快照格式无效");
@@ -479,7 +510,7 @@ function organizationSettings(value) {
   }
   return result;
 }
-function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerification = null, approvalSms = {}, approvalSmsSender = null, authStore = null, isReadOnly = () => false, storageStatus = () => null }) {
+function createAuthService({ dataDir, readSnapshot, writeSnapshot, registerEmployee = null, smsVerification = null, approvalSms = {}, approvalSmsSender = null, authStore = null, isReadOnly = () => false, storageStatus = () => null }) {
   const userFile = path.join(dataDir, "auth-users.json");
   const organizationFile = path.join(dataDir, "organization-settings.json");
   let users = Object.create(null);
@@ -516,7 +547,7 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
     setImmediate(async () => {
       let completed = false;
       try {
-        const snapshot = await serialized(() => readSnapshot());
+        const snapshot = await serialized(() => readSnapshot({ fileToken: "present" }));
         for (const source of snapshot.approvalOutbox || []) {
           if (source.status !== "pending" && !(source.status === "blocked" && approvalSender)) continue;
           const event = clone(source);
@@ -540,7 +571,7 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
         notificationsRunning = false;
         if (completed) {
           try {
-            const latest = await serialized(() => readSnapshot());
+            const latest = await serialized(() => readSnapshot({ fileToken: "present" }));
             if ((latest.approvalOutbox || []).some(event => event.status === "pending")) scheduleNotifications();
           } catch (_) { /* No notification is removed on storage errors. */ }
         }
@@ -635,22 +666,25 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
   }
   async function organizationView(actor) {
     const configured = await readOrganization();
-    const snapshot = normalizeSnapshot(await readSnapshot());
+    const complete = Object.keys(ORGANIZATION_OPTIONS).every(key => Object.hasOwn(configured.options, key));
+    if (!actor && complete) return { schemaVersion: 1, revision: configured.revision, options: configured.options, buildingLeaders: [] };
+    const snapshot = normalizeSnapshot(await readSnapshot({ directory: true, fileToken: "present" }));
     await refreshUsers();
     if (authStore && actor) actor = currentUsers()[actor.username] ? publicUser(actor.username, currentUsers()[actor.username]) : null;
     const options = {};
     for (const [key, field] of Object.entries(ORGANIZATION_OPTIONS)) {
       // Explicitly configured lists are authoritative, including unused or empty options.
       // Only missing lists are derived from existing business values.
+      if (Object.hasOwn(configured.options, key)) { options[key] = configured.options[key].slice(); continue; }
       const inferred = (key === "departments" ? snapshot.departments : []).concat(snapshot.employees.map(employee => employee[field]));
-      options[key] = Object.prototype.hasOwnProperty.call(configured.options, key) ? configured.options[key].slice() : [...new Set(inferred.filter(value => typeof value === "string" && value.trim()).map(value => value.trim()))];
+      options[key] = [...new Set(inferred.filter(value => typeof value === "string" && value.trim()).map(value => value.trim()))];
     }
-    const assigned = new Map();
+    const assigned = new Map(), directory = new Map(snapshot.employees.map(row => [row.id, row]));
     // Current authorized accounts are the only display source. Historical manual
     // names remain in the private backup/configuration but are never displayed.
     // Registration and login do not grant a role or derive one from a job title.
     for (const account of Object.values(currentUsers())) if (account.role === "leader" && Array.isArray(account.buildings)) {
-      const employee = positiveId(account.employeeId) ? snapshot.employees.find(row => row.id === account.employeeId) : null;
+      const employee = positiveId(account.employeeId) ? directory.get(account.employeeId) : null;
       const name = text(employee && employee.name) || text(account.name);
       if (!name) continue;
       for (const building of account.buildings) {
@@ -840,18 +874,23 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
         if (!employee.name) fail(400, "请填写姓名");
         if (employee.phone && employee.phone !== phone) fail(400, "人员手机号必须与注册手机号一致");
         employee.phone = phone;
+        const password = await hashPassword(body.password);
         await serialized(async () => {
           if (Object.prototype.hasOwnProperty.call(currentUsers(), phone) || Object.values(currentUsers()).some(u => u.phone === phone)) fail(409, "该手机号已注册，请直接登录");
-          const snapshot = normalizeSnapshot(await readSnapshot());
-          if (snapshot.employees.some(e => e.phone === phone)) fail(409, "该手机号已有人员档案，请联系管理员绑定账号");
           const smsTicket = verifySms(phone, "register", body);
-          const password = await hashPassword(body.password);
-          const id = Math.max(Date.now(), ...snapshot.employees.map(e => Number(e.id) + 1 || 1));
-          const user = { name: employee.name, phone, employeeId: id, role: "user", buildings: [], passwordHash: password.hash, passwordSalt: password.salt, createdAt: new Date().toISOString() };
-          snapshot.employees.push({ ...employee, id, createdAt: user.createdAt, registrationSource: "phone" });
-          snapshot.revision++;
-          currentUsers()[phone] = user;
-          try { saveUsers(); await writeSnapshot(snapshot); }
+          const createdAt = new Date().toISOString();
+          const record = { ...employee, createdAt, registrationSource: "phone" };
+          let id = authStore && registerEmployee ? await registerEmployee(record) : null;
+          let snapshot;
+          if (id === null) {
+            snapshot = normalizeSnapshot(await readSnapshot());
+            if (snapshot.employees.some(e => e.phone === phone)) fail(409, "该手机号已有人员档案，请联系管理员绑定账号");
+            id = snapshot.employees.reduce((max, e) => Math.max(max, Number(e.id) + 1 || 1), Date.now());
+            snapshot.employees.push({ ...record, id });
+            snapshot.revision++;
+          }
+          currentUsers()[phone] = { name: employee.name, phone, employeeId: id, role: "user", buildings: [], passwordHash: password.hash, passwordSalt: password.salt, createdAt };
+          try { saveUsers(); if (snapshot) await writeSnapshot(snapshot); }
           catch (error) { delete currentUsers()[phone]; saveUsers(); throw error; }
           if (smsTicket) sms.consume(smsTicket);
         });
@@ -986,27 +1025,44 @@ function createAuthService({ dataDir, readSnapshot, writeSnapshot, smsVerificati
         if (username === "admin" || username === actor.username) fail(400, "不能删除默认管理员或当前账号");
         await serialized(async () => { requireAdmin(req); if (!Object.prototype.hasOwnProperty.call(currentUsers(), username)) fail(404, "账号不存在"); delete currentUsers()[username]; saveUsers(); invalidateUser(username); });
         sendJson(res, 200, { ok: true });
+      } else if (url === "/api/auth/profile-file" && req.method === "GET") {
+        requireUser(req);
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const id = Number(params.get("id")), key = params.get("field");
+        if (!positiveId(id) || !PROFILE_FILES.includes(key)) fail(400, "附件请求无效");
+        await queue;
+        const snapshot = await readSnapshot({ fileEmployeeId: id });
+        await refreshUsers();
+        const rows = scopedSnapshot({ employees: snapshot?.employees || [] }, requireUser(req)).employees.filter(row => row.id === id);
+        if (rows.length !== 1 || typeof rows[0][key] !== "string" || !rows[0][key]) fail(404, "附件不存在或无权访问");
+        if (String(snapshot.revision) !== params.get("revision")) fail(409, "资料已更新，请刷新后重试");
+        sendJson(res, 200, { ok: true, revision: snapshot.revision, value: rows[0][key] });
       } else if (url === "/api/data/snapshot.json" && req.method === "GET") {
         requireUser(req);
         await queue;
         await refreshUsers();
-        const snapshot = await readSnapshot();
+        const compact = req.headers["x-hr-files"] === "deferred-v1";
+        const snapshot = await readSnapshot(compact ? { fileToken: "present" } : undefined);
         await refreshUsers();
-        sendJson(res, 200, scopedSnapshot(snapshot, requireUser(req)));
-      } else if (url === "/api/data/snapshot.json" && req.method === "POST") {
+        sendJson(res, 200, (compact ? deferredView : scopedSnapshot)(snapshot, requireUser(req)));
+      } else if ((url === "/api/data/snapshot.json" || url === "/api/auth/profile-sync") && req.method === "POST") {
         const user = requireUser(req), incoming = await readJson(req);
         const result = await serialized(async () => {
           // 进入写队列后重新读取权限，避免排队期间已被撤权的请求继续写入。
           const currentUser = requireUser(req);
-          const next = mergeSnapshot(await readSnapshot(), incoming, currentUser);
+          const fileToken = req.headers["x-hr-files"] === "deferred-v1" ? crypto.randomUUID() : undefined;
+          const current = await readSnapshot({ fileToken });
+          retainFiles(current, incoming, currentUser);
+          const next = mergeSnapshot(current, incoming, currentUser);
+          const byId = new Map(next.employees.map(employee => [employee.id, employee]));
           for (const account of Object.values(currentUsers())) {
-            const employee = next.employees.find(e => e.id === account.employeeId);
+            const employee = byId.get(account.employeeId);
             if (employee && account.phone && String(employee.phone || "") !== account.phone) fail(403, "请通过账号管理变更登录手机号");
           }
-          await writeSnapshot(next);
+          await writeSnapshot(next, { fileToken });
           let namesChanged = false;
           for (const account of Object.values(currentUsers())) {
-            const employee = next.employees.find(e => e.id === account.employeeId);
+            const employee = byId.get(account.employeeId);
             if (employee && employee.name && employee.name !== account.name) { account.name = employee.name; namesChanged = true; }
           }
           if (namesChanged) saveUsers();

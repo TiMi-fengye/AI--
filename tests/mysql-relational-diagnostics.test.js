@@ -23,7 +23,7 @@ const source = invoke("print(json.dumps(m.NODE_DIAGNOSTIC))");
 const unit = {exports:{}};
 new Function("require","module","exports",source)(require,unit,unit.exports);
 const {diagnose,safeFailure,SQL} = unit.exports;
-const modules = Object.fromEntries(["mysql-store.js","mysql-auth-store.js","migrate-mysql.js"].map(name=>[name,fs.readFileSync(path.resolve(__dirname,"../server",name),"utf8")]));
+const modules = Object.fromEntries(["mysql-store.js","mysql-auth-store.js","migrate-mysql.js"].map(name=>[name,fs.readFileSync(path.resolve(__dirname,name==="mysql-auth-store.js"?"fixtures/mysql-20261125":"../server",name),"utf8")]));
 const originalStore = fs.readFileSync(path.resolve(__dirname,"fixtures/mysql-store-20261123.js"));
 assert.equal(crypto.createHash("sha256").update(originalStore).digest("hex"),"84e37fc6d87d357bc13f74fd9fa2a985908e8abf361aeae39cd1a8c12e83f845");
 modules["mysql-store.js"] = originalStore.toString("utf8");

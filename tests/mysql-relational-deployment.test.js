@@ -379,7 +379,7 @@ test('migration command retains original arguments, service HR environment, cwd 
   assert.deepEqual(invoke(model + `import os,subprocess
 with tempfile.TemporaryDirectory() as folder:
  root=pathlib.Path(folder);m.APP=root/'app';server=m.APP/'server';server.mkdir(parents=True);data=root/'data';data.mkdir()
- for name in m.SQL_HASHES:(server/name).write_bytes((pathlib.Path(m.__file__).parent.parent/'server'/name).read_bytes())
+ for name in m.SQL_HASHES:(server/name).write_bytes((pathlib.Path(m.__file__).parent.parent/('server' if name=='migrate-mysql.js' else 'tests/fixtures/mysql-20261125')/name).read_bytes())
  os.environ['HR_MYSQL_PASSWORD']='terminal-secret';os.environ['HR_AI_API_KEY']='terminal-ai-secret';calls=[]
  def run(args,**kwargs):
   calls.append((args,kwargs));return subprocess.CompletedProcess(args,0,(json.dumps(proof())+'\\n').encode(),b'private ignored stderr')
@@ -405,7 +405,7 @@ test('actual Node loader preserves the original read-only CLI and exposes only s
   assert.deepEqual(invoke(`import pathlib,tempfile,json
 with tempfile.TemporaryDirectory() as folder:
  root=pathlib.Path(folder);m.APP=root/'app';server=m.APP/'server';server.mkdir(parents=True);data=root/'data';data.mkdir()
- for name in m.SQL_HASHES:(server/name).write_bytes((pathlib.Path(m.__file__).parent.parent/'server'/name).read_bytes())
+ for name in m.SQL_HASHES:(server/name).write_bytes((pathlib.Path(m.__file__).parent.parent/('server' if name=='migrate-mysql.js' else 'tests/fixtures/mysql-20261125')/name).read_bytes())
  (server/'config.json').write_text(json.dumps({'mysql':{'enabled':True,'host':'127.0.0.1','database':'synthetic_db','user':'synthetic_user','password':'SYNTHETIC_PRIVATE_KEY'}}))
  (data/'auth-users.json').write_text('{}');(data/'organization-settings.json').write_text('{"options":{}}')
  driver=server/'node_modules/mysql2';driver.mkdir(parents=True)

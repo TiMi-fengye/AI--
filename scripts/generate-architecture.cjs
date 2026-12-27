@@ -55,6 +55,9 @@ function collectFiles() {
   }
   // Explicit public directories only. Never recurse into server/, server/data,
   // node_modules, .git, local configurations, archives, or logs.
+  for (const file of ["deploy/personnel-speed-release.json", "tests/fixtures/mysql-20261125/mysql-store.js", "tests/fixtures/mysql-20261125/mysql-auth-store.js"]) {
+    if (fs.existsSync(safeFile(file))) found.push(file);
+  }
   if (fs.existsSync(safeFile("deploy/request-import-release.json"))) found.push("deploy/request-import-release.json");
   for (const name of ["hr-development", "hr-development-schema", "hr-recruitment", "hr-training", "comp-time-import", "request-import"]) {
     const file = `server/${name}.js`;
