@@ -37,13 +37,14 @@ for name,item in manifest['files'].items():
  if name not in ('login.html','index.html','server/auth-service.js','server/server.js'):
   content=(root/name).read_bytes()
   if name=='js/employees.js':
-   # Reverse only the reviewed dropdown patch to check the previous, immutable release.
-   row=json.loads((root/'deploy/add-positions-release.json').read_bytes())['patched'][name]
-   assert row['beforeSha256']==item['afterSha256']
-   undo={'beforeSha256':row['afterSha256'],'afterSha256':row['beforeSha256'],
-         'patches':[{'old':patch['new'],'new':patch['old']} for patch in reversed(row['patches'])]}
-   content=m.base.patch_source(content,undo)
-   assert m.base.patch_source(content,row)==(root/name).read_bytes()
+   # Verify each reviewed dropdown change in both directions, then check the original digest.
+   for release in ('add-positions-v2-release.json','add-positions-release.json'):
+    row=json.loads((root/'deploy'/release).read_bytes())['patched'][name]
+    undo={'beforeSha256':row['afterSha256'],'afterSha256':row['beforeSha256'],
+          'patches':[{'old':patch['new'],'new':patch['old']} for patch in reversed(row['patches'])]}
+    previous=m.base.patch_source(content,undo)
+    assert m.base.patch_source(previous,row)==content
+    content=previous
   assert m.rel.canonical_hash(content)==item['afterSha256']
 for key in ('server/config.json', 'server/data/private', '../../other'):
  modified=copy.deepcopy(manifest);modified['files'][key]=modified['files'].pop(m.CODE[0])

@@ -259,7 +259,7 @@ const Employees = {
     var buildingOptions = Auth.isLeader() ? Auth.leaderBuildings() : s._buildingOptions;
     var positions = s._workPositions;
     if (!isEdit && !opts.registration) {
-      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管']);
+      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员']);
       positions = positions.filter(position => !excluded.has(position.trim()));
     }
     var optional = function (list, selected) {

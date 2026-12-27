@@ -48,9 +48,9 @@ function environment(role = 'user') {
   return { context, state, elements, button, employees };
 }
 
-test('仅添加人员隐藏四个完整岗位名称，其他岗位与历史档案保持原样', () => {
-  const hidden = ['值班长', '值班员', '交付工程师', '交付主管'];
-  const keep = ['设施运维主管', '高级交付工程师', '值班长助理', '交付主管（代）', '机房值班员'];
+test('仅添加人员隐藏六个完整岗位名称，其他岗位与历史档案保持原样', () => {
+  const hidden = ['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员'];
+  const keep = ['设施运维主管', '高级交付工程师', '值班长助理', '交付主管（代）', '机房值班员', '交付值班员（代）'];
   const original = [hidden[0], keep[0], ...hidden.slice(1), ...keep.slice(1)];
   for (const role of ['admin', 'leader']) {
     const { context, employees } = environment(role);

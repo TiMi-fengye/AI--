@@ -17,7 +17,7 @@ workbench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workbench)
 rel, resume, base, helper, require, Refused = workbench.rel, workbench.resume, workbench.base, workbench.helper, workbench.require, workbench.Refused
 APP, OWNER, HTML, GENERATOR = workbench.APP, workbench.OWNER, workbench.HTML, workbench.GENERATOR
-MANIFEST = 'deploy/add-positions-release.json'
+MANIFEST = 'deploy/add-positions-v2-release.json'
 PUBLIC = ('js/employees.js', 'index.html')
 FILES = (*PUBLIC, HTML)
 

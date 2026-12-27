@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "js/employees.js": {
+      "beforeSha256": "9074bd04e6a49a0007b99f21b1b87e7df3b8aa2f1cd9feffc9ba8b519b61d80e",
+      "afterSha256": "92e6150df229ff104b91c250d67da6726ff1f342cc56518ef574f139c1e07b5f",
+      "patches": [
+        {
+          "old": "    var positions = s._workPositions;\n    if (!isEdit && !opts.registration) {\n      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管']);\n      positions = positions.filter(position => !excluded.has(position.trim()));\n    }\n",
+          "new": "    var positions = s._workPositions;\n    if (!isEdit && !opts.registration) {\n      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员']);\n      positions = positions.filter(position => !excluded.has(position.trim()));\n    }\n"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "23ef2fbeb6f033c404031171a3ba116b4b00e7f5b8e930753f95d9b3c6dd90ec",
+      "afterSha256": "4aa1b7990a6b847fc2301fb904ef779b6bca565e857c7c4b3d20a2f363f47976",
+      "patches": [
+        {
+          "old": "js/employees.js?v=20261227-add-positions",
+          "new": "js/employees.js?v=20261227-add-positions-v2"
+        }
+      ]
+    }
+  },
+  "htmlSha256": "bafa73aaf4804350f1bacaad07eb8071fbbbb50c48476cfa66bd6942c19bb86e",
+  "generatorSha256": "1acb9ce22152b31f233d07ca24363718a199e1d8359ed4028c6fc7321e383a3e"
+}
