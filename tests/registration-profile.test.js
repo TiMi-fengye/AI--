@@ -48,6 +48,29 @@ function environment(role = 'user') {
   return { context, state, elements, button, employees };
 }
 
+test('仅添加人员隐藏四个完整岗位名称，其他岗位与历史档案保持原样', () => {
+  const hidden = ['值班长', '值班员', '交付工程师', '交付主管'];
+  const keep = ['设施运维主管', '高级交付工程师', '值班长助理', '交付主管（代）', '机房值班员'];
+  const original = [hidden[0], keep[0], ...hidden.slice(1), ...keep.slice(1)];
+  for (const role of ['admin', 'leader']) {
+    const { context, employees } = environment(role);
+    const source = Object.freeze(original.slice());
+    context.Store.getPersonnelOptions = key => key === 'positions' ? source : [];
+    const positions = (employee, opts) => {
+      const html = context.Employees._formHtml(employee, opts);
+      const select = html.match(/<select[^>]*id="empPosition"[^>]*>([\s\S]*?)<\/select>/)[1];
+      return Array.from(select.matchAll(/<option value="([^"]*)"( selected)?>/g), match => [match[1], !!match[2]]);
+    };
+    assert.deepEqual(positions(null), [['', true], ...keep.map(name => [name, false])]);
+    assert.deepEqual(positions(null, { registration: true }).map(row => row[0]), ['', ...original]);
+    for (const position of hidden) {
+      const selected = positions({ ...employees[0], position }).filter(row => row[1]);
+      assert.deepEqual(selected, [[position, true]]);
+    }
+    assert.deepEqual(Array.from(context.Employees._workPositions), original);
+  }
+});
+
 test('注册表单的六项组织资料默认留空，姓名和手机号必填', () => {
   const { context } = environment();
   const html = context.Employees._formHtml(null, { registration: true });

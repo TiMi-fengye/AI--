@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "js/employees.js": {
+      "beforeSha256": "b455f14f28dd7cfb5e04e2cb8d778eaf558cdf1083049e2650ddde25e3b3281b",
+      "afterSha256": "9074bd04e6a49a0007b99f21b1b87e7df3b8aa2f1cd9feffc9ba8b519b61d80e",
+      "patches": [
+        {
+          "old": "    var registeredPhone = !opts.registration && e.registrationSource === 'phone';\n    var buildingOptions = Auth.isLeader() ? Auth.leaderBuildings() : s._buildingOptions;\n    var optional = function (list, selected) {\n      var values = list.slice();\n",
+          "new": "    var registeredPhone = !opts.registration && e.registrationSource === 'phone';\n    var buildingOptions = Auth.isLeader() ? Auth.leaderBuildings() : s._buildingOptions;\n    var positions = s._workPositions;\n    if (!isEdit && !opts.registration) {\n      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管']);\n      positions = positions.filter(position => !excluded.has(position.trim()));\n    }\n    var optional = function (list, selected) {\n      var values = list.slice();\n"
+        },
+        {
+          "old": "      <div class=\"form-row\">\n        <div class=\"form-group\"><label for=\"empPosition\">工作岗位</label>\n          <select class=\"form-control\" id=\"empPosition\">${optional(s._workPositions, e.position)}</select></div>\n        <div class=\"form-group\"><label for=\"empCompany\">人员性质（选填）</label>\n          <select class=\"form-control\" id=\"empCompany\">${optional(s._companyOptions, e.company)}</select></div>\n",
+          "new": "      <div class=\"form-row\">\n        <div class=\"form-group\"><label for=\"empPosition\">工作岗位</label>\n          <select class=\"form-control\" id=\"empPosition\">${optional(positions, e.position)}</select></div>\n        <div class=\"form-group\"><label for=\"empCompany\">人员性质（选填）</label>\n          <select class=\"form-control\" id=\"empCompany\">${optional(s._companyOptions, e.company)}</select></div>\n"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "bc7cc938a8d7b6b804ccc9dcfab2142e8b78a54191a655ee687776724955a77f",
+      "afterSha256": "23ef2fbeb6f033c404031171a3ba116b4b00e7f5b8e930753f95d9b3c6dd90ec",
+      "patches": [
+        {
+          "old": "js/employees.js?v=20261227-speed",
+          "new": "js/employees.js?v=20261227-add-positions"
+        }
+      ]
+    }
+  },
+  "htmlSha256": "3dcf610dcbda89a72f27b98804c711cc5728649dda94983390264a348c66f09b",
+  "generatorSha256": "1acb9ce22152b31f233d07ca24363718a199e1d8359ed4028c6fc7321e383a3e"
+}

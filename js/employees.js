@@ -257,6 +257,11 @@ const Employees = {
     var personal = opts.registration || (!Auth.isAdmin() && !Auth.isLeader() && !support) || (support && Auth.currentUser().employeeId != null && String(Auth.currentUser().employeeId) === String(e.id));
     var registeredPhone = !opts.registration && e.registrationSource === 'phone';
     var buildingOptions = Auth.isLeader() ? Auth.leaderBuildings() : s._buildingOptions;
+    var positions = s._workPositions;
+    if (!isEdit && !opts.registration) {
+      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管']);
+      positions = positions.filter(position => !excluded.has(position.trim()));
+    }
     var optional = function (list, selected) {
       var values = list.slice();
       if (selected && values.indexOf(selected) < 0) values.push(selected);
@@ -271,7 +276,7 @@ const Employees = {
       </div>
       <div class="form-row">
         <div class="form-group"><label for="empPosition">工作岗位</label>
-          <select class="form-control" id="empPosition">${optional(s._workPositions, e.position)}</select></div>
+          <select class="form-control" id="empPosition">${optional(positions, e.position)}</select></div>
         <div class="form-group"><label for="empCompany">人员性质（选填）</label>
           <select class="form-control" id="empCompany">${optional(s._companyOptions, e.company)}</select></div>
       </div>

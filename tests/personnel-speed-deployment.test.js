@@ -35,7 +35,16 @@ manifest=m.load_release(root,m.rel.raw_hash((root/m.MANIFEST).read_bytes()))
 assert len(manifest['files'])==10 and set(manifest['files'])==set(m.PATCHED)
 for name,item in manifest['files'].items():
  if name not in ('login.html','index.html','server/auth-service.js','server/server.js'):
-  assert m.rel.canonical_hash((root/name).read_bytes())==item['afterSha256']
+  content=(root/name).read_bytes()
+  if name=='js/employees.js':
+   # Reverse only the reviewed dropdown patch to check the previous, immutable release.
+   row=json.loads((root/'deploy/add-positions-release.json').read_bytes())['patched'][name]
+   assert row['beforeSha256']==item['afterSha256']
+   undo={'beforeSha256':row['afterSha256'],'afterSha256':row['beforeSha256'],
+         'patches':[{'old':patch['new'],'new':patch['old']} for patch in reversed(row['patches'])]}
+   content=m.base.patch_source(content,undo)
+   assert m.base.patch_source(content,row)==(root/name).read_bytes()
+  assert m.rel.canonical_hash(content)==item['afterSha256']
 for key in ('server/config.json', 'server/data/private', '../../other'):
  modified=copy.deepcopy(manifest);modified['files'][key]=modified['files'].pop(m.CODE[0])
  try:m.validate_release(modified)
