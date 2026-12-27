@@ -1,5 +1,5 @@
 /**
- * 华北一部酒仙桥人力资源管理平台 - 主应用逻辑
+ * 华北一部酒仙桥人员管理平台 - 主应用逻辑
  */
 const App = {
 
@@ -8,7 +8,7 @@ const App = {
     { page: "workbench", icon: "🗂️", label: "工作台" },
     { page: "profile", icon: "👤", label: "我的资料" },
     { page: "dashboard", icon: "📊", label: "数据看板" },
-    { page: "employees", icon: "👤", label: "人力资源" },
+    { page: "employees", icon: "👤", label: "人员信息" },
     { page: "recruitment", icon: "📋", label: "招聘管理" },
     { page: "training", icon: "📚", label: "培训管理" },
     { page: "attendance", icon: "⏰", label: "考勤管理" },
@@ -237,7 +237,7 @@ const App = {
         '<canvas id="introVideoCanvas" style="width:100%;height:100%;display:block;"></canvas>' +
         '<div style="position:absolute;top:12px;right:12px;background:rgba(0,0,0,0.4);color:#fff;border-radius:20px;padding:4px 12px;font-size:11px;">智能体介绍 · 自动播放</div>' +
         '</div>' +
-        '<p style="font-size:12px;color:var(--text-light);margin-top:10px;">华北一部酒仙桥人力资源管理平台 · AI 智能体功能介绍</p>' +
+        '<p style="font-size:12px;color:var(--text-light);margin-top:10px;">华北一部酒仙桥人员管理平台 · AI 智能体功能介绍</p>' +
         '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">' +
           '<span class="tag tag-primary" style="font-size:11px;">员工管理</span>' +
           '<span class="tag tag-success" style="font-size:11px;">考勤签到</span>' +
@@ -266,7 +266,7 @@ const App = {
       particles.push({x: Math.random()*w, y: Math.random()*h, r: Math.random()*3+1, s: Math.random()*0.5+0.2, o: Math.random()*0.5+0.2});
     }
     var frames = [
-      {icon:"👥", title:"华北一部酒仙桥人力资源管理平台", sub:"智能人员管理平台"},
+      {icon:"👥", title:"华北一部酒仙桥人员管理平台", sub:"智能人员管理平台"},
       {icon:"⏰", title:"考勤管理", sub:"签到 / 请假 / 加班一站式处理"},
       {icon:"📈", title:"费用数据看板", sub:"加班费与扣款自动统计"},
       {icon:"🤖", title:"AI 智能体", sub:"简历解析 / 人员简介自动生成"},
@@ -392,7 +392,7 @@ const App = {
     const titles = {
       workbench: '工作台',
       dashboard: '📊 数据看板',
-      employees: '👤 人力资源',
+      employees: '👤 人员信息',
       recruitment: '📋 招聘管理',
       training: '📚 培训管理',
       attendance: '⏰ 考勤管理',
@@ -434,7 +434,7 @@ const App = {
         catch (error) { console.error('Dashboard.render:', error); App.toast('数据看板加载失败', 'error'); }
         break;
       }
-      case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人力资源加载失败','error');} break;
+      case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人员信息加载失败','error');} break;
       case 'attendance': try{Attendance.render(container);}catch(e){console.error('Attendance.render:',e);App.toast('考勤管理加载失败','error');} break;
 
       case 'cost': try{Cost.render(container);}catch(e){console.error('Cost.render:',e);App.toast('成本管理加载失败','error');} break;

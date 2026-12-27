@@ -1,4 +1,4 @@
-const CACHE = "personnel-v7-sms";
+const CACHE = "personnel-v8-platform-name";
 const APP_SHELL = [
   "./",
   "./login.html",

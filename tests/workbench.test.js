@@ -78,7 +78,7 @@ test('workbench opens the supplied modules and scoped shortcuts without interpre
   const modules = [
     { page: 'profile', label: '我的资料', icon: '👤' },
     { page: 'dashboard', label: '数据看板', icon: '📊' },
-    { page: 'employees', label: '人力资源', icon: '👤' },
+    { page: 'employees', label: '人员信息', icon: '👤' },
     { page: 'recruitment', label: '招聘管理', icon: '📋' },
     { page: 'training', label: '培训管理', icon: '📚' },
     { page: 'attendance', label: '考勤管理', icon: '⏰' },

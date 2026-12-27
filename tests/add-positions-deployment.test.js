@@ -6,6 +6,7 @@ const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 
 const script = path.resolve(__dirname, '../deploy/apply-add-positions.py');
+const titleScript = path.resolve(__dirname, '../deploy/apply-platform-name.py');
 const python = process.platform === 'win32' ? 'python' : 'python3';
 const bridge = `import importlib.util, json, pathlib, sys, tempfile
 sys.dont_write_bytecode = True
@@ -15,14 +16,15 @@ spec.loader.exec_module(m)
 exec(sys.stdin.buffer.read().decode('utf-8'))
 `;
 
-function invoke(code) {
-  const result = spawnSync(python, ['-c', bridge, script], { input: code, encoding: 'utf8', timeout: 20000 });
+function invoke(code, publisher = script) {
+  const result = spawnSync(python, ['-c', bridge, publisher], { input: code, encoding: 'utf8', timeout: 20000 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
 
 const model = String.raw`
+receipt = 'PLATFORM_NAME_OK' if 'manifest.json' in m.PUBLIC else 'ADD_POSITIONS_OK'
 def write(root, name, content):
     target = root / name
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -59,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix='add-positions-publish-test-') as direct
         assert origin == m.resume.ORIGIN
         if route in ('/api/data/snapshot.json', '/api/hr/features', '/api/hr/recruitment', '/api/hr/training'):
             return 401, b'{}'
-        if route == '/login.html':
+        if route == '/login.html' and 'login.html' not in m.PUBLIC:
             return 200, b'existing login'
         if route == '/' + m.quote(m.HTML):
             return 404, b''
@@ -78,11 +80,11 @@ with tempfile.TemporaryDirectory(prefix='add-positions-publish-test-') as direct
     m.resume.save_release(backup, current, {}, {})
     try:
         result = m.publish(current, candidates, 71, '123', 'enabled-active', backup)
-        assert not fail and result['status'] == 'ADD_POSITIONS_OK' and result['serviceRestarted'] is False
+        assert not fail and result['status'] == receipt and result['serviceRestarted'] is False
         assert result['installedFiles'] == files
     except m.Refused:
         assert fail
-    assert (backup / 'ADD_POSITIONS_OK').exists() == (not fail)
+    assert (backup / receipt).exists() == (not fail)
     assert (backup / 'APPLICATION_ROLLED_BACK').exists() == fail
     assert config.read_bytes() == b'synthetic private settings'
     for name, content in (current if fail else candidates).items():
@@ -96,4 +98,12 @@ test('the position release installs the form before the index and rolls back if 
   const replacement = files.map(name => [name, true]);
   assert.deepEqual(invoke(model + '\nfail = False\n' + publish), replacement);
   assert.deepEqual(invoke(model + '\nfail = True\n' + publish), [...replacement, ...files.toReversed().map(name => [name, false])]);
+});
+
+test('the platform name release verifies all public labels and restores only its own files on failure', () => {
+  const files = ['js/app.js', 'js/admin.js', 'js/ai.js', 'js/feishu.js', 'manifest.json', 'status.html',
+    'login.html', 'index.html', 'sw.js', '人力资源管理系统开发架构.html'];
+  const replacement = files.map(name => [name, true]);
+  assert.deepEqual(invoke(model + '\nfail = False\n' + publish, titleScript), replacement);
+  assert.deepEqual(invoke(model + '\nfail = True\n' + publish, titleScript), [...replacement, ...files.toReversed().map(name => [name, false])]);
 });

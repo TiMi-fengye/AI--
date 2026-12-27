@@ -192,7 +192,7 @@ const AI = {
   },
   _spreadsheetText(value) { const text = String(value == null ? '' : value); return /^[\s\uFEFF]*[=+@-]|^[\s\uFEFF]*[\t\r\n]/.test(text) ? "'" + text : text; },
   makeFile(format, input) {
-    const report = this._safeReport(input), stem = '人力资源-' + (report.period.label || String(report.period.year)).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const report = this._safeReport(input), stem = '人员信息-' + (report.period.label || String(report.period.year)).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     if (format === 'json') return { filename: stem + '.json', mime: 'application/json;charset=utf-8', content: JSON.stringify(report, null, 2) };
     if (format === 'html' || format === 'pdf') return { filename: stem + '.html', mime: 'text/html;charset=utf-8', content: '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'
       + this._escape(stem) + '</title><style>body{font-family:system-ui,sans-serif;margin:32px;color:#172033;line-height:1.6}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #ccd4df;padding:7px;text-align:left}h4{margin-bottom:8px}.table-responsive{overflow:auto}@media print{button{display:none}body{margin:0;font-size:10pt}}</style></head><body>'

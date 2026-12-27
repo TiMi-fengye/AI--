@@ -1,8 +1,8 @@
 {
-  "name": "华北一部酒仙桥人力资源管理平台",
-  "short_name": "人力资源",
+  "name": "华北一部酒仙桥人员管理平台",
+  "short_name": "人员信息",
   "id": "./",
-  "description": "华北一部酒仙桥人力资源管理平台 - 员工考勤、请假、加班一站式管理",
+  "description": "华北一部酒仙桥人员管理平台 - 员工考勤、请假、加班一站式管理",
   "start_url": "./login.html",
   "scope": "./",
   "display": "standalone",

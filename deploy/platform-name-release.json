@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "js/app.js": {
+      "beforeSha256": "3b77069bd0eae1780148e5f858ec62f0f493060096aaee044c74a919b889a841",
+      "afterSha256": "fa7d7f06c7014e5af9969743dbe0ffb2aa48bc92ca14df8fe896ab72d969d89c",
+      "patches": [
+        {
+          "old": " * 华北一部酒仙桥人力资源管理平台 - 主应用逻辑\n",
+          "new": " * 华北一部酒仙桥人员管理平台 - 主应用逻辑\n"
+        },
+        {
+          "old": "    { page: \"employees\", icon: \"👤\", label: \"人力资源\" },\n",
+          "new": "    { page: \"employees\", icon: \"👤\", label: \"人员信息\" },\n"
+        },
+        {
+          "old": "        '<p style=\"font-size:12px;color:var(--text-light);margin-top:10px;\">华北一部酒仙桥人力资源管理平台 · AI 智能体功能介绍</p>' +\n",
+          "new": "        '<p style=\"font-size:12px;color:var(--text-light);margin-top:10px;\">华北一部酒仙桥人员管理平台 · AI 智能体功能介绍</p>' +\n"
+        },
+        {
+          "old": "      {icon:\"👥\", title:\"华北一部酒仙桥人力资源管理平台\", sub:\"智能人员管理平台\"},\n",
+          "new": "      {icon:\"👥\", title:\"华北一部酒仙桥人员管理平台\", sub:\"智能人员管理平台\"},\n"
+        },
+        {
+          "old": "      employees: '👤 人力资源',\n",
+          "new": "      employees: '👤 人员信息',\n"
+        },
+        {
+          "old": "      case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人力资源加载失败','error');} break;\n",
+          "new": "      case 'employees': try{Employees.render(container);}catch(e){console.error('Employees.render:',e);App.toast('人员信息加载失败','error');} break;\n"
+        }
+      ]
+    },
+    "js/admin.js": {
+      "beforeSha256": "d90f5f3219ee225f9a642e4cb33219a88f7b7cb20838f1c7f800a8e5e1453921",
+      "afterSha256": "82e394ce48ad0e3e993030d5a8ade64038afffafba8bbcb48af2147c3db43fa4",
+      "patches": [
+        {
+          "old": "    Feishu.test('测试消息：华北一部酒仙桥人力资源管理平台已接入飞书！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function() { App.toast('测试消息发送失败', 'error'); });\n",
+          "new": "    Feishu.test('测试消息：华北一部酒仙桥人员管理平台已接入飞书！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function() { App.toast('测试消息发送失败', 'error'); });\n"
+        },
+        {
+          "old": "    Feishu.test('测试消息：人员管理系统已接入飞书应用！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function(e) { App.toast(e.message || '发送失败', 'error'); });\n",
+          "new": "    Feishu.test('测试消息：华北一部酒仙桥人员管理平台已接入飞书应用！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function(e) { App.toast(e.message || '发送失败', 'error'); });\n"
+        }
+      ]
+    },
+    "js/ai.js": {
+      "beforeSha256": "1c669f7e59115387c04d34d2d4f7769820198655cf95a5b76cabd647ea9b2a35",
+      "afterSha256": "60018bfc8ba3a5382c0515cbf89af0653c53d47748b1b75d5fe0795515998a5b",
+      "patches": [
+        {
+          "old": "    const report = this._safeReport(input), stem = '人力资源-' + (report.period.label || String(report.period.year)).replace(/[\\\\/:*?\"<>|\\x00-\\x1f]/g, '_');\n",
+          "new": "    const report = this._safeReport(input), stem = '人员信息-' + (report.period.label || String(report.period.year)).replace(/[\\\\/:*?\"<>|\\x00-\\x1f]/g, '_');\n"
+        }
+      ]
+    },
+    "js/feishu.js": {
+      "beforeSha256": "2054fffc1e0f0e409d7086f65db3f97826fc6e6b4b5c85c95d2fd8d52d821ec6",
+      "afterSha256": "35f9b8265c3912c1a578432ad2ec9bb4e61ce95dcf36928925a500e0117f6e3a",
+      "patches": [
+        {
+          "old": "    return fetch(\"/api/feishu/test\", { method: \"POST\", headers: { \"Content-Type\": \"application/json\" }, body: JSON.stringify({ text: text || \"人员管理系统已接入飞书！\" }) })\n",
+          "new": "    return fetch(\"/api/feishu/test\", { method: \"POST\", headers: { \"Content-Type\": \"application/json\" }, body: JSON.stringify({ text: text || \"华北一部酒仙桥人员管理平台已接入飞书！\" }) })\n"
+        },
+        {
+          "old": "      .catch(function(err) { if (webhook) return Feishu.send(text || \"人员管理系统已接入飞书！\"); throw err; });\n",
+          "new": "      .catch(function(err) { if (webhook) return Feishu.send(text || \"华北一部酒仙桥人员管理平台已接入飞书！\"); throw err; });\n"
+        }
+      ]
+    },
+    "manifest.json": {
+      "beforeSha256": "0d4c1d6bba872afacfd3b54c2e4aeadb82c5dfabc7bf375c52b0d7a26a61e04a",
+      "afterSha256": "26cc188310e25cc87e9718608bd6c707265dacd78ffcd8405e08d94c9e14a8db",
+      "patches": [
+        {
+          "old": "  \"name\": \"华北一部酒仙桥人力资源管理平台\",\n  \"short_name\": \"人力资源\",\n",
+          "new": "  \"name\": \"华北一部酒仙桥人员管理平台\",\n  \"short_name\": \"人员信息\",\n"
+        },
+        {
+          "old": "  \"description\": \"华北一部酒仙桥人力资源管理平台 - 员工考勤、请假、加班一站式管理\",\n",
+          "new": "  \"description\": \"华北一部酒仙桥人员管理平台 - 员工考勤、请假、加班一站式管理\",\n"
+        }
+      ]
+    },
+    "status.html": {
+      "beforeSha256": "4c3b2ab9ebad6018decaba44659772b1156861f499e9ce5ef65f749022de5ca6",
+      "afterSha256": "67f740deab02cb0901a19f1a10a15883b3ac64cb3573002acd906a39b2cf9cc2",
+      "patches": [
+        {
+          "old": "<head><meta charset=\"utf-8\"><title>人员管理系统 - 状态</title>\n",
+          "new": "<head><meta charset=\"utf-8\"><title>华北一部酒仙桥人员管理平台 - 状态</title>\n"
+        },
+        {
+          "old": "<h1>👥 人员管理系统</h1>\n",
+          "new": "<h1>👥 华北一部酒仙桥人员管理平台</h1>\n"
+        }
+      ]
+    },
+    "login.html": {
+      "beforeSha256": "bad062f48f050541ad23ccba6e10600c09a0f27bce028fa92e7c7294186bc27f",
+      "afterSha256": "f4dc61e7f29e2d7888a8c4e5f9d86c0bd3d839085f5ffa42a1b549f3b96e1caa",
+      "patches": [
+        {
+          "old": "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>登录 · 华北一部酒仙桥人力资源管理平台</title>\n  <link rel=\"manifest\" href=\"manifest.json\">\n",
+          "new": "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>登录 · 华北一部酒仙桥人员管理平台</title>\n  <link rel=\"manifest\" href=\"manifest.json\">\n"
+        },
+        {
+          "old": "  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n",
+          "new": "  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"人员信息\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n"
+        },
+        {
+          "old": "          <span class=\"hr-brand-mark\" role=\"img\" aria-label=\"世纪互联 VNET\"></span>\n          <h1 class=\"brand-title\">华北一部酒仙桥人力资源管理平台</h1>\n          <p class=\"brand-sub\">PERSONNEL MANAGEMENT SYSTEM</p>\n",
+          "new": "          <span class=\"hr-brand-mark\" role=\"img\" aria-label=\"世纪互联 VNET\"></span>\n          <h1 class=\"brand-title\">华北一部酒仙桥人员管理平台</h1>\n          <p class=\"brand-sub\">PERSONNEL MANAGEMENT SYSTEM</p>\n"
+        },
+        {
+          "old": "      </div>\n      <footer class=\"login-footer\"><button class=\"install-app-btn\" id=\"installAppBtn\" type=\"button\" hidden>📲 安装到手机桌面</button>&copy; 2026 华北一部酒仙桥人力资源管理平台</footer>\n    </div>\n",
+          "new": "      </div>\n      <footer class=\"login-footer\"><button class=\"install-app-btn\" id=\"installAppBtn\" type=\"button\" hidden>📲 安装到手机桌面</button>&copy; 2026 华北一部酒仙桥人员管理平台</footer>\n    </div>\n"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "4aa1b7990a6b847fc2301fb904ef779b6bca565e857c7c4b3d20a2f363f47976",
+      "afterSha256": "6557670822841e57b2f216112c286dcdfaccfecafb7a8d263e97e5d0656bd775",
+      "patches": [
+        {
+          "old": "<title>华北一部酒仙桥人力资源管理平台</title>\n",
+          "new": "<title>华北一部酒仙桥人员管理平台</title>\n"
+        },
+        {
+          "old": "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\"><meta name=\"apple-mobile-web-app-title\" content=\"人力资源\"><meta name=\"mobile-web-app-capable\" content=\"yes\"><meta name=\"format-detection\" content=\"telephone=no\">\n",
+          "new": "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\"><meta name=\"apple-mobile-web-app-title\" content=\"人员信息\"><meta name=\"mobile-web-app-capable\" content=\"yes\"><meta name=\"format-detection\" content=\"telephone=no\">\n"
+        },
+        {
+          "old": "<aside class=\"sidebar\" id=\"sidebar\"><div class=\"sidebar-header\"><div class=\"logo hr-brand-lockup\"><span class=\"hr-brand-mark\" role=\"img\" aria-label=\"世纪互联 VNET\"></span><div class=\"logo-text\"><h1>华北一部酒仙桥<br>人力资源管理平台</h1></div></div></div>\n",
+          "new": "<aside class=\"sidebar\" id=\"sidebar\"><div class=\"sidebar-header\"><div class=\"logo hr-brand-lockup\"><span class=\"hr-brand-mark\" role=\"img\" aria-label=\"世纪互联 VNET\"></span><div class=\"logo-text\"><h1>华北一部酒仙桥<br>人员管理平台</h1></div></div></div>\n"
+        },
+        {
+          "old": "<script src=\"js/store.js?v=20261227-speed\"></script><script src=\"js/auth.js?v=20261204-personnel-support\"></script><script src=\"js/app.js?v=20261204-personnel-support\"></script><script src=\"js/dashboard.js?v=20261116perf\"></script><script src=\"js/personnel-export.js?v=20261116export\"></script><script src=\"js/employees.js?v=20261227-add-positions-v2\"></script><script src=\"js/employee-profile.js?v=20261227-speed\"></script><script src=\"js/self-profile.js?v=20261112org\"></script><script src=\"js/my-hours.js?v=20261222-request-import\"></script><script src=\"js/attendance.js?v=20261204-personnel-support\"></script><script src=\"js/leave.js?v=20261222-request-import\"></script><script src=\"js/org.js?v=20261112org\"></script><script src=\"js/importer.js?v=20261112org\"></script><script src=\"js/feishu.js?v=20261112org\"></script><script src=\"js/cost.js?v=20261112org\"></script><script src=\"js/overtime.js?v=20261222-request-import\"></script><script src=\"js/xlsx.full.min.js?v=20261116export\"></script><script src=\"js/comp-time-import.js?v=20261204-comp-time\"></script><script src=\"js/request-import.js?v=20261222\"></script><script src=\"js/performance.js?v=20261112org\"></script><script src=\"js/admin.js?v=20261227-speed\"></script><script src=\"js/permission.js?v=20261204-personnel-support\"></script><script src=\"js/ai.js?v=20261112org\"></script><script src=\"js/mobile.js?v=20261112org\"></script>\n",
+          "new": "<script src=\"js/store.js?v=20261227-speed\"></script><script src=\"js/auth.js?v=20261204-personnel-support\"></script><script src=\"js/app.js?v=20261227-name\"></script><script src=\"js/dashboard.js?v=20261116perf\"></script><script src=\"js/personnel-export.js?v=20261116export\"></script><script src=\"js/employees.js?v=20261227-add-positions-v2\"></script><script src=\"js/employee-profile.js?v=20261227-speed\"></script><script src=\"js/self-profile.js?v=20261112org\"></script><script src=\"js/my-hours.js?v=20261222-request-import\"></script><script src=\"js/attendance.js?v=20261204-personnel-support\"></script><script src=\"js/leave.js?v=20261222-request-import\"></script><script src=\"js/org.js?v=20261112org\"></script><script src=\"js/importer.js?v=20261112org\"></script><script src=\"js/feishu.js?v=20261227-name\"></script><script src=\"js/cost.js?v=20261112org\"></script><script src=\"js/overtime.js?v=20261222-request-import\"></script><script src=\"js/xlsx.full.min.js?v=20261116export\"></script><script src=\"js/comp-time-import.js?v=20261204-comp-time\"></script><script src=\"js/request-import.js?v=20261222\"></script><script src=\"js/performance.js?v=20261112org\"></script><script src=\"js/admin.js?v=20261227-name\"></script><script src=\"js/permission.js?v=20261204-personnel-support\"></script><script src=\"js/ai.js?v=20261227-name\"></script><script src=\"js/mobile.js?v=20261112org\"></script>\n"
+        }
+      ]
+    },
+    "sw.js": {
+      "beforeSha256": "d707900eeaa05c26aa8b86a406e1d8f59b5917fb216fe7b1cb10bd647bdf67eb",
+      "afterSha256": "da3a0f05de3a340c7e5dc6417f56f1c1da56288faa7f5144d81c123b1497e45d",
+      "patches": [
+        {
+          "old": "const CACHE = \"personnel-v6-organization\";\n",
+          "new": "const CACHE = \"personnel-v8-platform-name\";\n"
+        }
+      ]
+    }
+  },
+  "htmlSha256": "d2c07b36c83716baa832717ad8aa408a50d8cb3ad1134248c08e19d63ff4580b",
+  "generatorSha256": "ccfde7d3de4a2e92fb1dfe341daaba00864ac922fe7eb3df42a6732eafee0657"
+}

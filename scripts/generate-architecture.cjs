@@ -121,7 +121,7 @@ function render(model) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="人力资源管理系统开发架构、技术栈、角色权限、数据流与阿里云部署说明。">
+<meta name="description" content="${e(model.systemName)}开发架构、技术栈、角色权限、数据流与阿里云部署说明。">
 <meta name="architecture-fingerprint" content="${model.fingerprint}">
 <meta name="architecture-updated" content="${e(model.updatedAt)}">
 <title>${e(model.systemName)} · 开发架构与部署</title>
@@ -133,7 +133,7 @@ function render(model) {
 </head>
 <body>
 <div class="layout">
-<aside class="sidebar" aria-label="文档导航"><div class="brand-mark" aria-hidden="true">HR</div><p class="brand">人力资源管理系统<br>开发与交付手册</p><span class="brand-sub">ENGINEERING HANDBOOK</span><nav aria-label="章节">${sections.map(([id, number, title]) => `<a class="nav-link${id === "overview" ? " active" : ""}" href="#${id}"><span>${number}</span>${title}</a>`).join("")}</nav><div class="sidebar-bottom">维护日期<br><strong>${e(model.updatedAt)} · 北京时间</strong><br><br>源码依据<br><strong>当前项目公开代码</strong><br>离线可读 · 持续维护</div></aside>
+<aside class="sidebar" aria-label="文档导航"><div class="brand-mark" aria-hidden="true">HR</div><p class="brand">${e(model.systemName)}<br>开发与交付手册</p><span class="brand-sub">ENGINEERING HANDBOOK</span><nav aria-label="章节">${sections.map(([id, number, title]) => `<a class="nav-link${id === "overview" ? " active" : ""}" href="#${id}"><span>${number}</span>${title}</a>`).join("")}</nav><div class="sidebar-bottom">维护日期<br><strong>${e(model.updatedAt)} · 北京时间</strong><br><br>源码依据<br><strong>当前项目公开代码</strong><br>离线可读 · 持续维护</div></aside>
 <main class="main">
 <div class="topbar"><div class="breadcrumbs"><span class="dot" aria-hidden="true"></span><span>${e(model.organization)}</span><span class="desktop-only">/</span><span class="desktop-only">技术文档</span></div><button class="print-button" type="button" id="printButton">打印 / 保存 PDF ↗</button></div>
 <section id="overview" aria-labelledby="pageTitle"><div class="hero"><div class="hero-label"><span class="eyebrow">SYSTEM ARCHITECTURE</span><span class="pill">架构文档 · V${e(model.updatedAt.replace(/-/g, "."))}</span></div><h1 id="pageTitle">${e(model.systemName)}<span>${e(model.subtitle)}</span></h1><p class="hero-description">${e(model.introduction)}</p><div class="hero-tags">${chips(["原生前端", "Node.js 服务", "MySQL 关系表", "服务端权限", "阿里云 ECS"])}</div><div class="hero-foot"><span>业务基线：${e(model.businessBaseline)}</span><span>同一 HTML 持续更新 · 资源全部内嵌</span></div></div><div class="stats"><div class="stat"><strong>${model.modules.length}<small>组</small></strong><span>业务与基础模块</span></div><div class="stat"><strong>${model.roles.length}<small>类</small></strong><span>服务端角色范围</span></div><div class="stat"><strong>${model.testFiles.length}<small>个</small></strong><span>业务测试文件</span></div><div class="stat"><strong>01<small>份</small></strong><span>固定架构 HTML</span></div></div><noscript><p class="noscript">正文可正常离线阅读。启用 JavaScript 后可使用角色切换与搜索；打印可使用浏览器菜单。</p></noscript></section>

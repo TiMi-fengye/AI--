@@ -89,7 +89,7 @@ const Admin = {
     var url = document.getElementById('feishuWebhook').value.trim();
     if (!url) { App.toast('请先配置 Webhook', 'warning'); return; }
     Feishu.saveConfig({ webhook: url });
-    Feishu.test('测试消息：华北一部酒仙桥人力资源管理平台已接入飞书！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function() { App.toast('测试消息发送失败', 'error'); });
+    Feishu.test('测试消息：华北一部酒仙桥人员管理平台已接入飞书！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function() { App.toast('测试消息发送失败', 'error'); });
   },
 
   saveFeishu() {
@@ -125,7 +125,7 @@ const Admin = {
   },
 
   testFeishuApp() {
-    Feishu.test('测试消息：人员管理系统已接入飞书应用！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function(e) { App.toast(e.message || '发送失败', 'error'); });
+    Feishu.test('测试消息：华北一部酒仙桥人员管理平台已接入飞书应用！').then(function() { App.toast('测试消息已发送', 'success'); }).catch(function(e) { App.toast(e.message || '发送失败', 'error'); });
   }
 };
 

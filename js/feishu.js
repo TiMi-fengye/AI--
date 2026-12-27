@@ -114,9 +114,9 @@ const Feishu = {
   },
   test(text) {
     var webhook = this.getWebhook();
-    return fetch("/api/feishu/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text || "人员管理系统已接入飞书！" }) })
+    return fetch("/api/feishu/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text || "华北一部酒仙桥人员管理平台已接入飞书！" }) })
       .then(function(r) { return r.json().then(function(d) { if (r.ok && d.ok !== false) return d; throw new Error(d.message || "飞书测试消息发送失败"); }); })
-      .catch(function(err) { if (webhook) return Feishu.send(text || "人员管理系统已接入飞书！"); throw err; });
+      .catch(function(err) { if (webhook) return Feishu.send(text || "华北一部酒仙桥人员管理平台已接入飞书！"); throw err; });
   },
   notifyLeave(emp, lv) {
     var msg = "✅ 新请假申请\n员工: " + emp.name + "\n类型: " + lv.type + "\n天数: " + lv.days + "\n日期: " + lv.startDate + " ~ " + lv.endDate;
