@@ -48,7 +48,7 @@ function environment(role = 'user') {
   return { context, state, elements, button, employees };
 }
 
-test('仅添加人员隐藏六个完整岗位名称，其他岗位与历史档案保持原样', () => {
+test('添加人员与手机号注册同步隐藏六个完整岗位名称，其他岗位与历史档案保持原样', () => {
   const hidden = ['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员'];
   const keep = ['设施运维主管', '高级交付工程师', '值班长助理', '交付主管（代）', '机房值班员', '交付值班员（代）'];
   const original = [hidden[0], keep[0], ...hidden.slice(1), ...keep.slice(1)];
@@ -62,13 +62,39 @@ test('仅添加人员隐藏六个完整岗位名称，其他岗位与历史档�
       return Array.from(select.matchAll(/<option value="([^"]*)"( selected)?>/g), match => [match[1], !!match[2]]);
     };
     assert.deepEqual(positions(null), [['', true], ...keep.map(name => [name, false])]);
-    assert.deepEqual(positions(null, { registration: true }).map(row => row[0]), ['', ...original]);
+    assert.deepEqual(positions(null, { registration: true }), positions(null));
     for (const position of hidden) {
       const selected = positions({ ...employees[0], position }).filter(row => row[1]);
       assert.deepEqual(selected, [[position, true]]);
     }
     assert.deepEqual(Array.from(context.Employees._workPositions), original);
   }
+});
+
+test('未登录注册与管理员、楼长新增使用同一版表单和相同顺序的动态岗位', async () => {
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+  const asset = name => read(name).match(/src="(js\/employees\.js\?v=[^"]+)"/)[1];
+  assert.equal(asset('login.html'), asset('index.html'));
+  const keep = ['设施运维主管', ...Array.from({ length: 19 }, (_, i) => '测试岗位' + i)];
+  const configured = ['值班长', ...keep, '交付工程师', '交付主管', ' 值班员 ', '交付值班员', '运维主管'];
+  const menus = [];
+  for (const role of ['guest', 'admin', 'leader']) {
+    const { context } = environment(role);
+    const register = role === 'guest';
+    if (register) context.Auth.currentUser = () => null;
+    context.fetch = async url => {
+      assert.equal(url, register ? '/api/organization/options' : '/api/organization/settings');
+      return { ok: true, json: async () => ({ options: { positions: configured } }) };
+    };
+    vm.runInContext(read('js/store.js') + '\nglobalThis.Store = Store;', context);
+    await context.Store.loadOrganizationSettings(register);
+    const html = context.Employees._formHtml(null, { registration: register });
+    const select = html.match(/<select[^>]*id="empPosition"[^>]*>([\s\S]*?)<\/select>/)[1];
+    assert.deepEqual(Array.from(select.matchAll(/<option value="([^"]*)"/g), m => m[1]), ['', ...keep]);
+    assert.equal(context.Store.getPersonnelOptions('positions').length, 26);
+    menus.push(select);
+  }
+  assert.equal(new Set(menus).size, 1);
 });
 
 test('注册表单的六项组织资料默认留空，姓名和手机号必填', () => {

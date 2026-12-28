@@ -258,7 +258,8 @@ const Employees = {
     var registeredPhone = !opts.registration && e.registrationSource === 'phone';
     var buildingOptions = Auth.isLeader() ? Auth.leaderBuildings() : s._buildingOptions;
     var positions = s._workPositions;
-    if (!isEdit && !opts.registration) {
+    // 添加人员和手机号注册共用新档案的岗位选项，编辑时保留历史岗位。
+    if (!isEdit) {
       const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员']);
       positions = positions.filter(position => !excluded.has(position.trim()));
     }

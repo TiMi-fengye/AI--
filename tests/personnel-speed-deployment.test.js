@@ -36,7 +36,7 @@ assert len(manifest['files'])==10 and set(manifest['files'])==set(m.PATCHED)
 for name,item in manifest['files'].items():
  if name not in ('login.html','index.html','server/auth-service.js','server/server.js'):
   content=(root/name).read_bytes()
-  revisions={'js/employees.js':('add-positions-v2-release.json','add-positions-release.json'),
+  revisions={'js/employees.js':('position-sync-release.json','add-positions-v2-release.json','add-positions-release.json'),
              'js/admin.js':('platform-name-release.json',)}
   # Reverse and replay each reviewed change before checking the original digest.
   for release in revisions.get(name,()):

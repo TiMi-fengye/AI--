@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "js/employees.js": {
+      "beforeSha256": "92e6150df229ff104b91c250d67da6726ff1f342cc56518ef574f139c1e07b5f",
+      "afterSha256": "316f1991e3417374791dbd32fa4a49950413d1aee0166a0e729423006f47f8a6",
+      "patches": [
+        {
+          "old": "    var positions = s._workPositions;\n    if (!isEdit && !opts.registration) {\n      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员']);\n      positions = positions.filter(position => !excluded.has(position.trim()));\n    }\n",
+          "new": "    var positions = s._workPositions;\n    // 添加人员和手机号注册共用新档案的岗位选项，编辑时保留历史岗位。\n    if (!isEdit) {\n      const excluded = new Set(['值班长', '值班员', '交付工程师', '交付主管', '运维主管', '交付值班员']);\n      positions = positions.filter(position => !excluded.has(position.trim()));\n    }\n"
+        }
+      ]
+    },
+    "login.html": {
+      "beforeSha256": "f4dc61e7f29e2d7888a8c4e5f9d86c0bd3d839085f5ffa42a1b549f3b96e1caa",
+      "afterSha256": "9006a3f1e92664ae4c977c9d2df3e7d96794b5bd002d23d813fddcf4d05f9944",
+      "patches": [
+        {
+          "old": "js/employees.js?v=20261227-speed",
+          "new": "js/employees.js?v=20261228-positions"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "6557670822841e57b2f216112c286dcdfaccfecafb7a8d263e97e5d0656bd775",
+      "afterSha256": "7c363ae7c8919cb0fa72bdf6622f1c64d997ea7e1a527aadd632498eda58bf67",
+      "patches": [
+        {
+          "old": "js/employees.js?v=20261227-add-positions-v2",
+          "new": "js/employees.js?v=20261228-positions"
+        }
+      ]
+    }
+  },
+  "htmlSha256": "0cdcf52c93c8baf070214c8b81d0fbae9bdac10aca54fc6185c9d21b086dea80",
+  "generatorSha256": "ccfde7d3de4a2e92fb1dfe341daaba00864ac922fe7eb3df42a6732eafee0657"
+}
