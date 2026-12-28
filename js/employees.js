@@ -337,10 +337,12 @@ const Employees = {
           <span style="font-size:12px;color:#64748b;" id="empCredentialName">${e.credentialName ? '已上传: ' + s._escape(e.credentialName) : '未上传证件'}</span>
         </div></div>
       <div class="form-group"><label for="empAiProfile">人员简介</label>
-        ${Auth.isAdmin() && !opts.registration ? '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">' +
-          '<button type="button" class="btn btn-info btn-sm" onclick="Employees.autoGenerateProfile()">🤖 AI 自动生成简介</button>' +
-          '<span style="font-size:11px;color:#94a3b8;">上传简历后自动识别并生成重要技能简介</span></div>' : ''}
-        <textarea class="form-control" id="empAiProfile" rows="3" placeholder="填写工作经历、技能或其他个人信息">${s._escape(e.aiProfile)}</textarea>
+        ${Auth.isAdmin() && !opts.registration ? '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '<button type="button" id="empAnalyzeResume" class="btn btn-info btn-sm" onclick="Employees.autoGenerateProfile()">AI 提取技能与能力</button>' +
+          '<span style="font-size:12px;color:var(--text-light);">自动读取 DOCX、TXT，可核对后再保存</span></div>' +
+          '<details style="margin-bottom:8px;"><summary style="cursor:pointer;">粘贴简历正文</summary>' +
+          '<textarea class="form-control" id="empResumePaste" rows="5" maxlength="60000" aria-label="粘贴简历正文" placeholder="有粘贴内容时优先分析这段文字。请省略姓名和联系方式，此处内容不会写入简介。"></textarea></details>' : ''}
+        <textarea class="form-control" id="empAiProfile" rows="${e.aiProfile?.includes('【核心技能】') ? 10 : 4}" placeholder="填写工作经历、技能或其他个人信息">${s._escape(e.aiProfile)}</textarea>
       </div>
       ${isEdit ? '<input type="hidden" id="empId" value="' + e.id + '">' : ''}
     `;
@@ -379,7 +381,7 @@ const Employees = {
     if (!emp) return;
     if (!this._canEditProfile(id)) { App.toast('无权维护此人员', 'warning'); return; }
     this._editReturnPage = returnPage || (App.currentPage === 'profile' ? 'profile' : 'employees');
-    this._pendingResume = { data: emp.resumeData || '', name: emp.resumeName || '', deferred: Store.hasDeferredFile?.(emp, 'resumeData') && id };
+    this._pendingResume = { existing: emp.id, data: emp.resumeData || '', name: emp.resumeName || '', deferred: Store.hasDeferredFile?.(emp, 'resumeData') && id };
     this._pendingCredential = { data: emp.credentialData || '', name: emp.credentialName || '', deferred: Store.hasDeferredFile?.(emp, 'credentialData') && id };
     this._resumeText = '';
     this._resumeEpoch++;
@@ -414,7 +416,11 @@ const Employees = {
       var label = document.getElementById('empResumeName');
       if (label) label.textContent = '已上传: ' + file.name;
       self._syncAttachmentButtons();
-      if (Auth.isAdmin()) self._extractResumeText(file);
+      if (Auth.isAdmin()) {
+        const paste = document.getElementById('empResumePaste');
+        if (paste && paste.value.trim()) { App.toast('附件已选择。清空粘贴内容后可分析附件', 'info'); return; }
+        self._extractResumeText(file);
+      }
     };
     reader.onerror = function () { if (self._resumeCurrent(request)) App.toast('附件读取失败，请重新选择文件', 'warning'); };
     reader.readAsDataURL(file);
@@ -456,14 +462,14 @@ const Employees = {
     return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(buf)).replace(/^\uFEFF/, '').trim().slice(0, 60000);
   },
   async _extractResumeText(file) {
-    var request = this._resumeContext();
+    var request = this._resumeContext(), original = request.area?.value;
     this._resumeText = '';
     try {
       var text = await this._readResumeText(file);
       if (!this._resumeCurrent(request) || !Auth.isAdmin()) return;
       if (text.length < 10) throw new Error('附件中未识别到足够文字，请手动粘贴简历正文');
       this._resumeText = text;
-      App.toast('简历已读取，正在生成 AI 简介...', 'info');
+      if (request.area.value !== original || document.getElementById('empResumePaste')?.value.trim()) return;
       return this.autoGenerateProfile();
     } catch (error) {
       if (this._resumeCurrent(request)) App.toast(error.message || '无法读取简历，请手动粘贴正文', 'warning');
@@ -583,37 +589,47 @@ const Employees = {
     this._syncAttachmentButtons();
   },
 
-  /** AI 自动生成人员简介（上传简历后自动触发，也可手动点击） */
+  /** 新建、编辑与详情使用相同的证据提取规则。 */
   async autoGenerateProfile() {
     if (!Auth.isAdmin()) { App.toast('仅管理员可使用 AI 分析', 'warning'); return; }
     if (this._analysisRequest && this._resumeCurrent(this._analysisRequest)) return;
-    var request = this._resumeContext(), area = request.area;
+    const request = this._resumeContext(), area = request.area;
     if (!area) return;
-    var text = this._resumeText || area.value;
-    if (!text || text.trim().length < 10) {
-      App.toast('请上传DOCX/TXT，或在简介栏粘贴简历正文', 'warning');
-      return;
-    }
+    const original = area.value, pasted = document.getElementById('empResumePaste');
+    const manual = pasted?.value.trim() || '';
+    const valid = () => this._resumeCurrent(request) && Auth.isAdmin() && area.value === original &&
+      (!pasted || (pasted === document.getElementById('empResumePaste') && pasted.value.trim() === manual));
+    const button = document.getElementById('empAnalyzeResume');
     this._analysisRequest = request;
-    var original = area.value;
-    App.toast('AI 正在分析简历...', 'info');
-    var prompt = '你是专业HR分析师，请根据简历内容生成约100字的人员简介，重点提炼重要技能、技术栈和工作背景。\n\n简历：\n' + text.slice(0, 6000);
+    if (button) { button.disabled = true; button.textContent = '正在提取…'; }
     try {
-      var response = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], max_tokens: 512, temperature: 0.7, stream: false })
-      });
-      var d = await response.json();
-      if (!this._resumeCurrent(request) || !Auth.isAdmin() || area.value !== original) return;
-      if (!response.ok) throw new Error((d.error && d.error.message) || d.message || 'AI分析失败，请稍后重试');
-      var reply = (d.choices && d.choices[0] && d.choices[0].message ? d.choices[0].message.content : '') || '';
-      if (typeof reply === 'string' && reply) area.value = reply;
-        App.toast(reply ? 'AI 简介已自动生成' : 'AI 未返回内容，请检查 AI 配置', reply ? 'success' : 'warning');
+      let text = manual || this._resumeText;
+      const pending = this._pendingResume;
+      if (!text && pending?.existing) {
+        const emp = Store.getEmployees().find(e => e.id === pending.existing);
+        text = await ResumeSkills.savedText(emp, valid);
+        if (!valid()) return;
+      }
+      // 保留从空白新表单的简介栏手动粘贴正文的用法，不把已保存的简介当成原简历。
+      if (!text && !pending?.existing && !pending?.data && !area.defaultValue) text = original;
+      if (!text || text.trim().length < 10) {
+        App.toast('请上传 DOCX/TXT，或展开“粘贴简历正文”补充内容', 'warning');
+        return;
+      }
+      App.toast('AI 正在核对技能与工作经历…', 'info');
+      const reply = await ResumeSkills.analyze(text, document.getElementById('empName')?.value);
+      if (!valid()) return;
+      if (original.trim() && text !== original && !App.confirm('用以下分析结果替换当前简介？取消可保留原文。\n\n' + reply)) return;
+      area.value = reply;
+      area.rows = 10;
+      App.toast('已提取简历要点，请核对后保存', 'success');
     } catch (error) {
-      if (this._resumeCurrent(request)) App.toast(error.message || 'AI分析失败，请稍后重试', 'error');
+      if (valid()) App.toast(error.message || '分析失败，请稍后重试', 'error');
     } finally {
       if (this._analysisRequest === request) this._analysisRequest = null;
+      if (button && button === document.getElementById('empAnalyzeResume') && !this._analysisRequest) {
+        button.disabled = false; button.textContent = 'AI 提取技能与能力';
+      }
     }
   },
 
@@ -682,7 +698,7 @@ const Employees = {
     }
     var original = id && Store.getEmployees().find(function(e) { return e.id === id; });
     if (original && 'resumeData' in data && data.resumeData !== original.resumeData &&
-        (original._resumeText || Store.hasDeferredFile?.(original, '_resumeText'))) data._resumeText = this._resumeText || '';
+        (original._resumeText || Store.hasDeferredFile?.(original, '_resumeText'))) data._resumeText = this._resumeText.length <= 50000 ? this._resumeText : '';
     if (this._isBuildingSupport() && (!original || data.building !== (original.building || ''))) {
       App.toast('综合岗不能变更人员楼栋', 'error'); return;
     }

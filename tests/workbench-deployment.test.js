@@ -15,8 +15,8 @@ spec.loader.exec_module(m)
 exec(sys.stdin.buffer.read().decode('utf-8'))
 `;
 
-function invoke(code) {
-  const result = spawnSync(python, ['-c', bridge, script], { input: code, encoding: 'utf8', timeout: 20000 });
+function invoke(code, publisher = script) {
+  const result = spawnSync(python, ['-c', bridge, publisher], { input: code, encoding: 'utf8', timeout: 20000 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
@@ -87,6 +87,7 @@ const publish = String.raw`
 with tempfile.TemporaryDirectory(prefix='workbench-publish-test-') as directory:
     root = pathlib.Path(directory)
     m.APP = root / 'app'
+    receipt = 'RESUME_SKILLS_OK' if 'js/resume-skills.js' in m.NEW else 'WORKBENCH_RELEASE_OK'
     m.rel.HOLD = root / 'hold'
     backup = root / 'recovery'
     backup.mkdir()
@@ -135,10 +136,10 @@ with tempfile.TemporaryDirectory(prefix='workbench-publish-test-') as directory:
             return 401, b'{}'
         if name == m.HTML:
             return 404, b''
-        if name == 'login.html':
+        if name == 'login.html' and name not in m.FILES:
             return 200, b'existing login'
         assert name in m.FILES
-        if mode != 'success' and name == 'js/workbench.js':
+        if mode != 'success' and name == m.NEW[-1]:
             if mode == 'drift':
                 (m.APP / 'index.html').write_bytes(b'foreign concurrent edit')
             return 200, b'wrong live script'
@@ -156,19 +157,19 @@ with tempfile.TemporaryDirectory(prefix='workbench-publish-test-') as directory:
     m.resume.save_release(backup, {name: content for name, content in current.items() if content is not None}, {}, {})
     try:
         result = m.publish(current, candidates, 71, '123', 'enabled-active', backup)
-        assert mode == 'success' and result['status'] == 'WORKBENCH_RELEASE_OK' and result['serviceRestarted'] is False
+        assert mode == 'success' and result['status'] == receipt and result['serviceRestarted'] is False
     except m.Refused:
         assert mode != 'success'
 
     assert config.read_bytes() == b'synthetic config'
-    assert (backup / 'previous-public-code' / 'js/app.js').read_bytes() == current['js/app.js']
+    assert (backup / 'previous-public-code' / m.PATCHED[0]).read_bytes() == current[m.PATCHED[0]]
     for name in m.FILES:
         content = candidates[name] if mode == 'success' or (mode == 'drift' and name in m.NEW) else current[name]
         if mode == 'drift' and name == 'index.html':
             content = b'foreign concurrent edit'
         target = m.APP / name
         assert not target.exists() if content is None else target.read_bytes() == content
-    assert (backup / 'WORKBENCH_RELEASE_OK').exists() == (mode == 'success')
+    assert (backup / receipt).exists() == (mode == 'success')
     assert (backup / 'APPLICATION_ROLLED_BACK').exists() == (mode == 'rollback')
     assert (backup / 'ROLLBACK_NEEDS_ATTENTION').exists() == (mode == 'drift')
     print(json.dumps(events))
@@ -188,4 +189,15 @@ test('workbench publication restores previous files on failed HTTP validation an
     ['remove', 'js/workbench.js'], ['remove', 'css/workbench.css']]);
   assert.deepEqual(invoke(model + "\nmode = 'drift'\n" + publish), [...installed, ['replace', html, false],
     ['replace', 'js/app.js', false], ['replace', 'js/auth.js', false]]);
+});
+
+test('resume skills release verifies the new module and both entry pages, rolls back and protects concurrent changes', () => {
+  const publisher = path.resolve(__dirname, '../deploy/apply-resume-skills.py');
+  const files = ['js/employees.js','js/employee-profile.js','login.html','index.html',html];
+  const install = [['add','js/resume-skills.js'], ...files.map(file => ['replace',file,true])];
+  const restore = files.toReversed().map(file => ['replace',file,false]);
+  const run = mode => invoke(model + "\nmode = '" + mode + "'\n" + publish, publisher);
+  assert.deepEqual(run('success'), install);
+  assert.deepEqual(run('rollback'), [...install,...restore,['remove','js/resume-skills.js']]);
+  assert.deepEqual(run('drift'), [...install,...restore.filter(row => row[1] !== 'index.html')]);
 });
