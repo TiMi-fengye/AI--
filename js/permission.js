@@ -1,24 +1,78 @@
 /** 管理员为账号绑定人员档案，分配角色和楼栋范围。 */
 const Permission = {
+  _normalize(value) {
+    return String(value ?? '').normalize('NFKC').trim().toLowerCase();
+  },
+
+  _employeeKey(employee) {
+    return this._normalize([employee.name, employee.employeeNo, employee.phone, employee.building, employee.region].join(' '));
+  },
+
+  _searchBar(id, label, placeholder) {
+    return '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">' +
+      '<input class="form-control" style="flex:1 1 210px;min-width:0;max-width:430px;" type="search" id="' + id +
+      '" maxlength="100" autocomplete="off" aria-label="' + label + '" placeholder="' + placeholder + '">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="' + id + 'Clear">清空</button>' +
+      '<span style="font-size:13px;color:var(--text-secondary);" role="status" id="' + id + 'Count"></span></div>';
+  },
+
+  _bindSearch(id, filter, initial = '') {
+    const input = document.getElementById(id);
+    const clear = document.getElementById(id + 'Clear');
+    const count = document.getElementById(id + 'Count');
+    const update = () => {
+      if (!Auth.isAdmin()) return;
+      const words = this._normalize(input.value).split(/\s+/).filter(Boolean);
+      count.textContent = filter(key => words.every(word => key.includes(word)));
+      clear.disabled = !input.value;
+    };
+    input.value = initial;
+    input.oninput = update;
+    clear.onclick = () => { input.value = ''; update(); input.focus(); };
+    update();
+  },
+
   async render(container) {
     if (!Auth.isAdmin()) { App.toast('仅管理员可管理权限', 'error'); return; }
+    const previous = container.querySelector('#permSearch')?.value || '';
+    const session = Auth._sessionSequence;
     App.currentPage = 'admin';
     document.getElementById('pageTitle').textContent = '🔐 账号与人员权限';
     container.textContent = '正在读取账号…';
     try {
       const users = await Auth.loadUsers();
-      const employees = Store.getEmployees();
+      if (!Auth.isAdmin() || session !== Auth._sessionSequence || App.currentPage !== 'admin') return;
+      const employees = new Map(Store.getEmployees().map(emp => [String(emp.id), emp]));
+      const keys = [];
       const e = Auth.escape;
       container.innerHTML =
         '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;"><button class="btn btn-primary" id="permAdd">添加账号</button><button class="btn btn-outline" onclick="App.navigate(\'admin\')">返回设置</button></div>' +
-        '<div class="card"><div class="card-header"><h3>账号与人员权限</h3></div><div class="card-body"><div class="table-responsive"><table><thead><tr><th>姓名</th><th>登录账号</th><th>角色</th><th>关联人员</th><th>负责楼栋 / 区域</th><th>操作</th></tr></thead><tbody>' +
+        '<div class="card"><div class="card-header"><h3>账号与人员权限</h3></div><div class="card-body">' +
+        this._searchBar('permSearch', '搜索账号与关联人员', '姓名、工号、手机号、账号、楼栋或角色') +
+        '<div class="table-responsive"><table style="min-width:760px;"><thead><tr><th>姓名</th><th>登录账号</th><th>角色</th><th>关联人员</th><th>负责楼栋 / 区域</th><th>操作</th></tr></thead><tbody>' +
         Object.keys(users).map(username => {
           const user = users[username];
-          const employee = employees.find(emp => String(emp.id) === String(user.employeeId));
-          return '<tr><td>' + e(user.name) + '</td><td>' + e(username) + '</td><td>' + Auth.roleLabel(user.role) + '</td><td>' + (employee ? e(employee.name) + '（' + e(employee.phone || '') + '）' : '未绑定') + '</td><td>' + e((user.role === 'region_manager' ? user.regions || [] : user.buildings || []).join('、') || '—') + '</td><td><button class="btn btn-outline btn-sm" data-edit="' + e(username) + '">编辑权限</button> ' + (username !== 'admin' && username !== Auth.currentUser().username ? '<button class="btn btn-danger btn-sm" data-delete="' + e(username) + '">删除账号</button>' : '') + '</td></tr>';
+          const employee = employees.get(String(user.employeeId));
+          const scope = (user.role === 'region_manager' ? user.regions || [] : user.buildings || []).join('、');
+          const role = Auth.roleLabel(user.role);
+          const linked = employee ? [employee.name, employee.employeeNo, employee.phone].filter(Boolean).join(' · ') : '未绑定';
+          keys.push(this._normalize([username, user.name, user.phone, role, scope, employee ? this._employeeKey(employee) : linked].join(' ')));
+          return '<tr><td>' + e(user.name) + '</td><td>' + e(username) + '</td><td>' + e(role) + '</td><td>' + e(linked) + '</td><td>' + e(scope || '—') + '</td><td><button class="btn btn-outline btn-sm" data-edit="' + e(username) + '">编辑权限</button> ' + (username !== 'admin' && username !== Auth.currentUser().username ? '<button class="btn btn-danger btn-sm" data-delete="' + e(username) + '">删除账号</button>' : '') + '</td></tr>';
         }).join('') +
-        '</tbody></table></div></div></div>' +
+        '</tbody></table></div><p id="permEmpty" style="text-align:center;padding:24px 0;" hidden>未找到匹配的账号，请更换关键词或清空搜索。</p></div></div>' +
         '<p style="margin-top:16px;color:var(--text-light);line-height:1.9;">管理员可查看全部信息。楼长只可查看和维护指定楼栋的信息。综合岗由管理员明确分配有效楼栋，可维护本楼栋人员资料和待楼长审批的请休假；不能新增、删除、导出人员、迁移楼栋或审批申请。区域经理按人员档案中的区域接收审批和短信通知，无人员管理或删除权限；请分配区域并填写通知手机号。普通人员只可维护自己绑定的档案、提交自己的加班和请假申请、查看自己的小时数。手机号注册的账号自动绑定个人档案；管理角色只由管理员分配。设为楼长并分配楼栋后，看板自动同步姓名；更换人员时调整账号权限即可。</p>';
+      const rows = container.querySelectorAll('tbody tr');
+      const empty = container.querySelector('#permEmpty');
+      this._bindSearch('permSearch', matches => {
+        let found = 0;
+        rows.forEach((row, i) => {
+          const hidden = !matches(keys[i]);
+          if (row.hidden !== hidden) row.hidden = hidden;
+          if (!hidden) found++;
+        });
+        empty.hidden = found !== 0;
+        return '显示 ' + found + ' / ' + rows.length + ' 个账号';
+      }, previous);
       container.querySelector('#permAdd').onclick = () => this.showEditModal();
       container.querySelectorAll('[data-edit]').forEach(button => { button.onclick = () => this.showEditModal(button.dataset.edit); });
       container.querySelectorAll('[data-delete]').forEach(button => { button.onclick = () => this.deleteAccount(button.dataset.delete); });
@@ -37,13 +91,15 @@ const Permission = {
       '<div class="form-group"><label>姓名 *</label><input class="form-control" id="permName" value="' + e(user.name || '') + '"></div>' +
       '<div class="form-group"><label>通知手机号（区域经理必填）</label><input type="tel" class="form-control" id="permPhone" maxlength="11" value="' + e(user.phone || (/^1[3-9]\d{9}$/.test(username || '') ? username : '')) + '"' + (user.phone ? ' readonly' : '') + '><p style="font-size:12px;color:var(--text-light);margin-top:6px;">用于审批短信通知，已有登录手机号保持原绑定。</p></div>' +
       '<div class="form-group"><label>密码' + (username ? '（留空保留）' : ' *') + '</label><input type="password" class="form-control" id="permPassword" autocomplete="new-password" placeholder="普通人员/楼长/综合岗/区域经理至少8位，管理员至少12位"' + (username === Auth.currentUser().username ? ' disabled' : '') + '>' + (username === Auth.currentUser().username ? '<p>修改本人密码请使用右上角“账号 → 修改密码”。</p>' : '') + '</div>' +
-      '<div class="form-group"><label>关联人员档案</label><select class="form-control" id="permEmployee"><option value="">未绑定</option>' +
-      employees.map(emp => '<option value="' + e(emp.id) + '"' + (String(emp.id) === String(user.employeeId) ? ' selected' : '') + '>' + e(emp.name + ' · ' + (emp.phone || '') + ' · ' + (emp.building || '楼栋未填写')) + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label for="permEmployee">关联人员档案</label>' +
+      this._searchBar('permEmployeeSearch', '搜索关联人员档案', '搜索姓名、工号、手机号或楼栋') +
+      '<select class="form-control" id="permEmployee"></select></div>' +
       '<div class="form-group"><label>角色</label><select class="form-control" id="permRole">' +
       ['user', 'leader', 'building_support', 'region_manager', 'admin'].map(role => '<option value="' + role + '"' + (role === user.role ? ' selected' : '') + '>' + Auth.roleLabel(role) + '</option>').join('') + '</select></div>' +
       '<div class="form-group" id="permBuildingsGroup"><label>负责楼栋（楼长、综合岗必填，多个用逗号分隔）</label><input class="form-control" id="permBuildings" list="permBuildingOptions" value="' + e((user.buildings || []).join('，')) + '"><datalist id="permBuildingOptions">' + buildings.map(building => '<option value="' + e(building) + '"></option>').join('') + '</datalist><p style="font-size:12px;color:var(--text-light);margin-top:6px;">按此处明确分配的有效楼栋授权，人员表单中的岗位名称不会授予楼长或综合岗权限。</p></div>' +
       '<div class="form-group" id="permRegionsGroup"><label>负责区域（区域经理必填，多个用逗号分隔）</label><input class="form-control" id="permRegions" list="permRegionOptions" value="' + e((user.regions || []).join('，')) + '"><datalist id="permRegionOptions">' + regions.map(region => '<option value="' + e(region) + '"></option>').join('') + '</datalist><p style="font-size:12px;color:var(--text-light);margin-top:6px;">须与人员档案的“区域”一致；未填区域的申请请先由管理员补齐人员区域。</p></div>',
       '<button class="btn btn-primary" id="permSave">保存</button><button class="btn btn-outline" onclick="App.closeModal()">取消</button>');
+    this._bindEmployeeSearch(employees, user.employeeId);
     const roleSelect = document.getElementById('permRole');
     const toggle = () => {
       document.getElementById('permBuildingsGroup').hidden = !['leader', 'building_support'].includes(roleSelect.value);
@@ -51,6 +107,26 @@ const Permission = {
     };
     roleSelect.onchange = toggle; toggle();
     document.getElementById('permSave').onclick = () => this.saveAccount(!!username);
+  },
+
+  _bindEmployeeSearch(employees, employeeId) {
+    const select = document.getElementById('permEmployee');
+    const options = employees.map(emp => {
+      const label = [emp.name, emp.employeeNo, emp.phone, emp.building || '楼栋未填写'].filter(Boolean).join(' · ');
+      return { id: String(emp.id), key: this._employeeKey(emp),
+        html: '<option value="' + Auth.escape(emp.id) + '">' + Auth.escape(label) + '</option>' };
+    });
+    let chosen = String(employeeId ?? '');
+    select.onchange = () => { chosen = select.value; };
+    this._bindSearch('permEmployeeSearch', matches => {
+      const results = options.filter(option => matches(option.key));
+      // 筛选只缩小候选范围，不自动改绑，也不让无匹配的搜索清除当前关联。
+      const pinned = chosen && options.find(option => option.id === chosen && !matches(option.key));
+      select.innerHTML = '<option value="">未绑定</option>' + (pinned ? pinned.html : '') +
+        results.map(option => option.html).join('');
+      select.value = chosen;
+      return (results.length ? '匹配 ' + results.length + ' 人' : '未找到匹配人员') + (pinned ? '，保留当前选择' : '');
+    });
   },
 
   async saveAccount(isEdit) {

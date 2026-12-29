@@ -7,6 +7,7 @@ const test = require('node:test');
 
 const script = path.resolve(__dirname, '../deploy/apply-add-positions.py');
 const syncScript = path.resolve(__dirname, '../deploy/apply-position-sync.py');
+const searchScript = path.resolve(__dirname, '../deploy/apply-permission-search.py');
 const titleScript = path.resolve(__dirname, '../deploy/apply-platform-name.py');
 const python = process.platform === 'win32' ? 'python' : 'python3';
 const bridge = `import importlib.util, json, pathlib, sys, tempfile
@@ -25,7 +26,12 @@ function invoke(code, publisher = script) {
 }
 
 const model = String.raw`
-receipt = 'PLATFORM_NAME_OK' if 'manifest.json' in m.PUBLIC else ('POSITION_SYNC_OK' if 'login.html' in m.PUBLIC else 'ADD_POSITIONS_OK')
+if 'js/permission.js' in m.PUBLIC:
+    receipt = 'PERMISSION_SEARCH_OK'
+elif 'manifest.json' in m.PUBLIC:
+    receipt = 'PLATFORM_NAME_OK'
+else:
+    receipt = 'POSITION_SYNC_OK' if 'login.html' in m.PUBLIC else 'ADD_POSITIONS_OK'
 def write(root, name, content):
     target = root / name
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -106,6 +112,13 @@ test('position sync publishes one personnel script and both entry pages, with ro
   const replacement = files.map(name => [name, true]);
   assert.deepEqual(invoke(model + '\nfail = False\n' + publish, syncScript), replacement);
   assert.deepEqual(invoke(model + '\nfail = True\n' + publish, syncScript), [...replacement, ...files.toReversed().map(name => [name, false])]);
+});
+
+test('permission search only replaces its script, the index version and offline HTML with rollback on verification failure', () => {
+  const files = ['js/permission.js', 'index.html', '人力资源管理系统开发架构.html'];
+  const replacement = files.map(name => [name, true]);
+  assert.deepEqual(invoke(model + '\nfail = False\n' + publish, searchScript), replacement);
+  assert.deepEqual(invoke(model + '\nfail = True\n' + publish, searchScript), [...replacement, ...files.toReversed().map(name => [name, false])]);
 });
 
 test('the platform name release verifies all public labels and restores only its own files on failure', () => {

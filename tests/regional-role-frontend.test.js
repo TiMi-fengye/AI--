@@ -168,7 +168,8 @@ test('regional permission form escapes configured regions and retains administra
   f.Auth._user = {username: 'admin', role: 'admin'};
   f.Auth._users = {test: {name: '合成', role: 'region_manager', regions: ['北区<script>'], phone: '13800000000'}};
   f.Store.getPersonnelOptions = key => key === 'regions' ? ['北区<script>'] : ['A'];
-  Object.assign(f.elements, {permRole: {value: 'region_manager'}, permBuildingsGroup: {}, permRegionsGroup: {}, permSave: {}});
+  Object.assign(f.elements, {permRole: {value: 'region_manager'}, permBuildingsGroup: {}, permRegionsGroup: {}, permSave: {},
+    permEmployee: {}, permEmployeeSearch: {}, permEmployeeSearchClear: {}, permEmployeeSearchCount: {}});
   f.context.App.openModal = (title, body) => {modal = body;};
   f.Permission.showEditModal('test');
   assert.match(modal, /value="region_manager" selected/);
