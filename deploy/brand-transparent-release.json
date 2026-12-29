@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "patched": {
+    "css/brand-logo.css": {
+      "beforeSha256": "025a774fe9aafda577c4936ad27e117c8d4a9f395f561c2503bea28c1c786c7d",
+      "afterSha256": "b32c06f90f542b4cdf17a45f98d46a87753139e60b2a1d0f9a8f5eca7ec1a911",
+      "patches": [
+        {
+          "old": "/* Original VNET PNG, 354 × 49. SHA-256 50adb06433df0d9c70d6d61d71c6616a06e31414d1daf25a5e47c31c57981b20. */\n.hr-brand-mark {\n  box-sizing: border-box;\n  display: block;\n  width: 194px;\n  max-width: 100%;\n  padding: 9px 11px;\n  border: 1px solid #dbe7fa;\n  border-radius: 10px;\n  background: #f8faff;\n}\n\n.hr-brand-mark::before {\n  content: \"\";\n  display: block;\n  width: 100%;\n  aspect-ratio: 354 / 49;\n",
+          "new": "/* Original VNET PNG, 354 × 49. SHA-256 50adb06433df0d9c70d6d61d71c6616a06e31414d1daf25a5e47c31c57981b20. */\n.hr-brand-mark {\n  box-sizing: border-box;\n  display: block;\n  width: 194px;\n  max-width: 100%;\n  background: transparent;\n}\n\n.hr-brand-mark::before {\n  content: \"\";\n  display: block;\n  width: 100%;\n  aspect-ratio: 354 / 49;\n  /* 深色页面上提亮原标志，透明像素继续透出底层渐变。 */\n  filter: brightness(1.4) saturate(.85);\n"
+        },
+        {
+          "old": "\n\n.login-brand > .hr-brand-mark {\n  margin: 0 auto 14px;\n}\n\n.sidebar-header .hr-brand-lockup {\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 10px;\n}\n\n.sidebar-header .hr-brand-lockup > .hr-brand-mark {\n  width: 146px;\n  padding: 7px 8px;\n  border-radius: 8px;\n}\n\n.sidebar-header .hr-brand-lockup h1 {\n  margin: 0;\n  font-size: 16px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n",
+          "new": "\n\n.login-brand > .hr-brand-mark {\n  margin: 2px auto 18px;\n}\n\n.sidebar-header .hr-brand-lockup {\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 10px;\n}\n\n.sidebar-header .hr-brand-lockup > .hr-brand-mark {\n  width: 146px;\n}\n\n.sidebar-header .hr-brand-lockup h1 {\n  margin: 0;\n  font-size: 16px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n"
+        }
+      ]
+    },
+    "login.html": {
+      "beforeSha256": "9006a3f1e92664ae4c977c9d2df3e7d96794b5bd002d23d813fddcf4d05f9944",
+      "afterSha256": "0ab7cba8da340bf559214e814a5dbee325e702322f1a251f6c9213ab0f942ee6",
+      "patches": [
+        {
+          "old": "css/brand-logo.css?v=20261202-logo",
+          "new": "css/brand-logo.css?v=20261229-transparent"
+        }
+      ]
+    },
+    "index.html": {
+      "beforeSha256": "af5afce975d2c02268c54bb626b21caae2349544840b14684e0ebd6517ae0542",
+      "afterSha256": "c13bcd3cf51799f2461009ad65caf0eedca9098346f4b4752267250ee1ec6641",
+      "patches": [
+        {
+          "old": "css/brand-logo.css?v=20261202-logo",
+          "new": "css/brand-logo.css?v=20261229-transparent"
+        }
+      ]
+    }
+  },
+  "htmlSha256": "7476130ea19c5317b73befc3955610f33c81b425525f1b5867db0faf8b2efa6b",
+  "generatorSha256": "ccfde7d3de4a2e92fb1dfe341daaba00864ac922fe7eb3df42a6732eafee0657"
+}
