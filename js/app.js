@@ -14,7 +14,6 @@ const App = {
     { page: "attendance", icon: "⏰", label: "考勤管理" },
     { page: "performance", icon: "📊", label: "绩效管理" },
     { page: "cost", icon: "💰", label: "费用结算" },
-    { page: "org", icon: "🏢", label: "组织架构" },
     { page: "ai", icon: "🤖", label: "AI 查询与报表" },
     { page: "admin", icon: "⚙️", label: "系统设置" },
   ],
@@ -403,7 +402,6 @@ const App = {
       performance: '📈 绩效管理',
       cost: '💰 费用结算',
       admin: '⚙️ 系统管理',
-      org: '🏢 组织架构',
       ai: '🤖 AI 查询与报表'
     };
     document.getElementById('pageTitle').textContent = titles[page] || '数据看板';
@@ -439,7 +437,6 @@ const App = {
 
       case 'cost': try{Cost.render(container);}catch(e){console.error('Cost.render:',e);App.toast('成本管理加载失败','error');} break;
       case 'admin': try{Admin.render(container);}catch(e){console.error('Admin.render:',e);App.toast('系统管理加载失败','error');} break;
-      case 'org': try{Org.render(container);}catch(e){console.error('Org.render:',e);App.toast('组织架构加载失败','error');} break;
       case 'performance': try{Performance.render(container);}catch(e){console.error(e);App.toast('加载失败','error');} break;
       case 'ai': try{AI.render(container);}catch(e){console.error('AI.render:',e);App.toast('AI问答加载失败','error');} break;
     }

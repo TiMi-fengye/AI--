@@ -84,7 +84,6 @@ test('workbench opens the supplied modules and scoped shortcuts without interpre
     { page: 'attendance', label: '考勤管理', icon: '⏰' },
     { page: 'performance', label: '绩效管理', icon: '📈' },
     { page: 'cost', label: '费用结算', icon: '💰' },
-    { page: 'org', label: '组织架构', icon: '🏢' },
     { page: 'ai', label: 'AI 查询与报表', icon: '🤖' },
     { page: 'admin', label: '系统设置', icon: '⚙️' }
   ];
@@ -158,12 +157,12 @@ test('the task area precedes grouped navigation and only includes authorized tas
   assert.deepEqual(tasks.children[1].children.map(task => task.dataset.page), ['leave', 'overtime', 'hours']);
   assert.equal(nav.firstElementChild.textContent, '功能导航');
   const groups = nav.children[1];
-  assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用']);
+  assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员服务', '考勤、绩效与费用']);
   assert.deepEqual(groups.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance']]);
   assert.equal(f.card('dashboard'), undefined);
 
   f.refreshModules([profile, report, attendance]);
-  assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员与组织', '考勤、绩效与费用', '报表与系统']);
+  assert.deepEqual(groups.children.map(group => group.firstElementChild.textContent), ['人员服务', '考勤、绩效与费用', '报表与系统']);
   assert.deepEqual(groups.children.map(group => group.children[1].children.map(row => row.dataset.page)), [['profile'], ['attendance'], ['dashboard']]);
 });
 

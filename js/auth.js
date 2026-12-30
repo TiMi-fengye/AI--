@@ -105,7 +105,7 @@ const Auth = {
     return this._regionalEmployee(id);
   },
   canAccessPage(page) {
-    if (!this._user) return false;
+    if (!this._user || page === 'org') return false;
     if (page === 'workbench') return true;
     if (this.isBuildingSupport()) return page === 'training' ? !!this._user.employeeId && this.hrFeatures.training === true : ['employees', 'profile', 'attendance', 'leave', 'overtime', 'hours'].includes(page);
     if (page === 'recruitment' || page === 'training') return this.hrFeatures[page] === true;

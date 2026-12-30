@@ -25,7 +25,7 @@ test('系统名称在登录、桌面、状态和手机安装入口保持一致',
   for (const page of [index, login]) assert.match(page, /apple-mobile-web-app-title" content="人员信息"/);
   for (const file of ['js/app.js','js/ai.js','js/admin.js','js/feishu.js']) {
     assert.ok(!read(file).includes('人力资源'));
-    assert.ok(index.includes(file + '?v=20261227-name'));
+    assert.ok(index.includes(file + (file === 'js/app.js' ? '?v=20261230-nav' : '?v=20261227-name')));
   }
 });
 

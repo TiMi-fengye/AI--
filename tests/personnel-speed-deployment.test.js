@@ -38,6 +38,7 @@ for name,item in manifest['files'].items():
   content=(root/name).read_bytes()
   revisions={'js/employee-profile.js':('resume-skills-release.json',),
              'js/employees.js':('resume-skills-release.json','position-sync-release.json','add-positions-v2-release.json','add-positions-release.json'),
+             'js/store.js':('remove-org-release.json',),
              'js/admin.js':('platform-name-release.json',)}
   # Reverse and replay each reviewed change before checking the original digest.
   for release in revisions.get(name,()):

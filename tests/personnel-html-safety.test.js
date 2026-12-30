@@ -16,7 +16,6 @@ function fixture(role = 'admin', employeeId = 1, buildings = ['楼栋A']) {
   const settlements = [{ yearMonth: '2026-11', records: [{ employeeId: 1, name: payload, department: payload, building: payload, otRate: payload, lvRate: payload, otPay: 10, lvDeduct: 5, otHours: 1, lvDays: 1 }] }];
   const calls = { toasts: [], modals: [], sets: [], removals: [], links: [], fetches: 0 };
   const elements = { pfYm: { value: '2026-11' }, pfTable: { innerHTML: '' }, pfRank: { innerHTML: '' }, costYm: { value: '2026-11' }, costSettlementContent: { innerHTML: '' } };
-  const tree = { id: '1" onfocus="globalThis.pwned=1', name: payload, type: 'company', children: [{ id: '2);globalThis.pwned=1;//', name: payload, type: 'department', children: [] }] };
   const sandbox = {
     Auth: {
       escape,
@@ -38,9 +37,7 @@ function fixture(role = 'admin', employeeId = 1, buildings = ['楼栋A']) {
       getTimeBalance: () => ({ overtimeHours: 10, compensatoryHours: 2, remainingHours: 8 }),
       get: () => scores,
       set: (...args) => calls.sets.push(args),
-      getOrgStructure: () => tree,
       getDepartments: () => [payload],
-      getOrgEmployeeCounts: () => Object.create(null),
       refreshRates() {}, deleteSettlementByMonth() {},
       flushServerSync: async () => true
     },
@@ -64,9 +61,9 @@ function fixture(role = 'admin', employeeId = 1, buildings = ['楼栋A']) {
     console: { log() {} }
   };
   vm.createContext(sandbox);
-  for (const file of ['dashboard', 'employee-profile', 'performance', 'org', 'cost', 'importer']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file + '.js'), 'utf8'), sandbox);
-  vm.runInContext('this.modules = { Dashboard, EmpProfile, Performance, Org, Cost, ImportData };', sandbox);
-  return { ...sandbox.modules, sandbox, calls, elements, employees, scores, settlements, tree };
+  for (const file of ['dashboard', 'employee-profile', 'performance', 'cost', 'importer']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file + '.js'), 'utf8'), sandbox);
+  vm.runInContext('this.modules = { Dashboard, EmpProfile, Performance, Cost, ImportData };', sandbox);
+  return { ...sandbox.modules, sandbox, calls, elements, employees, scores, settlements };
 }
 
 function assertEscaped(html) {
@@ -138,16 +135,6 @@ test('performance tables, score dimensions, form labels and employee options are
   assertEscaped(f.calls.modals[1][1]);
 });
 
-test('organization employee cards, initial, nested options, and numeric event arguments are safe', () => {
-  const f = fixture();
-  assertEscaped(f.Org._renderDeptSections(f.employees));
-  assertEscaped(f.Org._getParentOptions());
-  assert.doesNotMatch(f.Org._getParentOptions(), /value="1" onfocus=/);
-  assert.equal(f.Org._getGroupInfo('__proto__').group, '其他');
-  f.Org.showPersonDetail(1);
-  assertEscaped(f.calls.modals[0][1]);
-});
-
 test('cost cards escape personnel and group names and reject invalid month input', () => {
   const f = fixture();
   f.Cost.renderSettlement();
@@ -159,10 +146,9 @@ test('cost cards escape personnel and group names and reject invalid month input
   assert.equal(f.elements.costSettlementContent.textContent, '请选择有效的月份');
 });
 
-test('non-manager direct calls cannot render or mutate organization, cost, performance, or reset data', () => {
+test('non-manager direct calls cannot render or mutate cost, performance, or reset data', () => {
   const f = fixture('user', 1);
   f.Performance.showAddModal(); f.Performance.showEdit(1); f.Performance.saveManual(); f.Performance.saveEdit(); f.Performance.del(1); f.Performance.clearMonth(); f.Performance.setScores([]);
-  f.Org.showAddForm(); f.Org.showEditForm(1); f.Org.showEditCompanyForm(); f.Org.saveNode(); f.Org.saveEdit(); f.Org.saveCompanyName(); f.Org.deleteNode(1);
   f.Cost.forceRecalc(); f.Cost.renderSettlement();
   const result = f.ImportData.run();
   assert.equal(result.success, false);
@@ -178,7 +164,6 @@ test('prototype-looking building and department values do not corrupt rendering 
   assert.doesNotThrow(() => f.Dashboard._buildingHeadcountCard());
   assert.doesNotThrow(() => f.Dashboard._buildingTimeBalanceCard());
   assert.doesNotThrow(() => f.Dashboard._monthChangesCard('2026-11'));
-  assert.doesNotThrow(() => f.Org._renderDeptSections(f.employees));
   assert.doesNotThrow(() => f.Cost.renderSettlement());
 });
 

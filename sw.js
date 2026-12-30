@@ -1,4 +1,4 @@
-const CACHE = "personnel-v8-platform-name";
+const CACHE = "personnel-v9-navigation";
 const APP_SHELL = [
   "./",
   "./login.html",

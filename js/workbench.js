@@ -1,7 +1,7 @@
 /** 工作台复用原有模块导航和审批权限。 */
 const Workbench = (() => {
   const moduleGroups = [
-    { id: 'people', title: '人员与组织', pages: ['profile', 'employees', 'recruitment', 'training', 'org'] },
+    { id: 'people', title: '人员服务', pages: ['profile', 'employees', 'recruitment', 'training'] },
     { id: 'operations', title: '考勤、绩效与费用', pages: ['attendance', 'performance', 'cost'] },
     { id: 'management', title: '报表与系统', pages: ['dashboard', 'ai', 'admin'] }
   ];

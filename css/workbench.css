@@ -413,9 +413,6 @@ body:has(#hrWorkbench) :is(.nav-item,.workbench-task,.workbench-link)[data-page=
 body:has(#hrWorkbench) :is(.nav-item,.workbench-task,.workbench-link)[data-page="cost"] {
   --wb-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 8V5a2 2 0 0 0-2-2L5 5a3 3 0 0 0-2 3v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-1m18 5h-5a2 2 0 0 0 0 4h5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
 }
-body:has(#hrWorkbench) :is(.nav-item,.workbench-task,.workbench-link)[data-page="org"] {
-  --wb-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
-}
 body:has(#hrWorkbench) :is(.nav-item,.workbench-task,.workbench-link)[data-page="ai"] {
   --wb-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M10 4q1.4 7.5 8 9-6.6 1.5-8 9-1.4-7.5-8-9 6.6-1.5 8-9Zm9-2v6m-3-3h6m-2 12v4m-2-2h4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
 }

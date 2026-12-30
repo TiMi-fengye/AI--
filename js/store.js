@@ -660,14 +660,8 @@ const Store = {
   /* 数据处理 */
   getDepartments() { return this.get("departments") || []; },
   addDepartment(d) { var depts = this.getDepartments(); if(depts.indexOf(d)<0){depts.push(d);this.set("departments",depts);} },
-  getOrgStructure() { return this.get("org_structure") || {id:1,name:"示例组织",type:"company",children:[]}; },
-  saveOrgStructure(t) { this.set("org_structure", t); },
-  getOrgEmployeeCounts() { var c=Object.create(null);this.getEmployees().forEach(function(e){if(e.department)c[e.department]=(c[e.department]||0)+1;});return c; },
   getEmployeesByDepartment(d){return this.getEmployees().filter(function(e){return e.department===d;});},
-  _findNodeById(t,i){if(t.id===i)return t;if(t.children){for(var j=0;j<t.children.length;j++){var f=this._findNodeById(t.children[j],i);if(f)return f;}}return null;},
-  _findParent(t,i){if(!t.children)return null;for(var j=0;j<t.children.length;j++){if(t.children[j].id===i)return t;var f=this._findParent(t.children[j],i);if(f)return f;}return null;},
-  getOrgStructure() { return this.get("org_structure") || {id:1,name:"示例组织",type:"company",children:[]}; },
-  getOrgStructure() { return this.get("org_structure") || {id:1,name:"示例组织",type:"company",children:[]}; },
+  // 旧档案同步时保留原组织树，避免保存人员资料时覆盖历史数据。
   getOrgStructure() { return this.get("org_structure") || {id:1,name:"示例组织",type:"company",children:[]}; },
 
   getStats() { return this.get("stats") || {totalEmployees:0,todayPresent:0,todayAbsent:0,pendingLeave:0,todayOTHours:0,monthOTHours:0}; },

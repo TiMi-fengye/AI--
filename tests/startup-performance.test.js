@@ -125,9 +125,37 @@ function workbenchBoot(role) {
   return { ...f, views };
 }
 
+test('retired org chart cannot be opened even by an administrator or a cached menu', () => {
+  for (const role of ['admin', 'leader', 'building_support', 'region_manager', 'user']) {
+    const { App, Auth, elements, calls } = workbenchBoot(role);
+    Auth.hrFeatures = { recruitment: true, training: true };
+    assert.equal(Auth.canAccessPage('org'), false);
+    assert.ok(!App._visibleNavItems().some(item => item.page === 'org'));
+    assert.ok(!App._workbenchModules().some(item => item.page === 'org'));
+    elements.pageTitle.textContent = '工作台';
+    App.navigate('org');
+    assert.equal(App.currentPage, 'workbench');
+    assert.equal(elements.pageTitle.textContent, '工作台');
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('editing personnel preserves legacy tree data, department options and building membership', () => {
+  const { Store } = fixture('admin');
+  const tree = { id: 1, name: '历史资料', children: [{ id: 2, name: '原部门' }] };
+  Store.importSnapshot({ employees: [{ id: 5, building: 'A', department: '原部门' }], departments: ['原部门'], orgStructure: tree });
+  Store.set('employees', [{ ...Store.getEmployees()[0], name: '合成资料' }]);
+  const saved = JSON.parse(JSON.stringify(Store.exportSnapshot()));
+  assert.deepEqual(saved.orgStructure, tree);
+  assert.deepEqual(saved.departments, ['原部门']);
+  assert.equal(saved.employees[0].building, 'A');
+  assert.equal(saved.employees[0].name, '合成资料');
+  assert.equal(Store.saveOrgStructure, undefined);
+});
+
 test('workbench is the role-scoped home and HR menus arrive without blocking initial navigation', async () => {
   const scopes = {
-    admin: ['profile', 'dashboard', 'employees', 'attendance', 'performance', 'cost', 'org', 'ai', 'admin'],
+    admin: ['profile', 'dashboard', 'employees', 'attendance', 'performance', 'cost', 'ai', 'admin'],
     leader: ['profile', 'dashboard', 'employees', 'attendance', 'performance', 'cost', 'ai'],
     region_manager: ['profile', 'attendance'],
     user: ['profile', 'attendance']

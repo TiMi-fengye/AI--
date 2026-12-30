@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "before": {
+    "css/style.css": "14db1383b99278c620c79dc24ce78b387a9f3a826bcadccea312aaafbbf33c2f",
+    "css/workbench.css": "62de8413b11369c4d9c26f465e821a76979f83d317c539d75afce1bd2d428fcf",
+    "js/auth.js": "ca89ae466bef05dc87853be46e0eb0745c04bd7119f9683d1075c8135dc24fd9",
+    "js/store.js": "7460e2caff3edd6cdfde3aa27b073330f79746c57f0bc1c1de9e227018cf4d3c",
+    "js/app.js": "fa7d7f06c7014e5af9969743dbe0ffb2aa48bc92ca14df8fe896ab72d969d89c",
+    "js/workbench.js": "513559afaeca9c907a30f3888753c29eabf1924392fc430b55d06d3a74e3e39b",
+    "status.html": "67f740deab02cb0901a19f1a10a15883b3ac64cb3573002acd906a39b2cf9cc2",
+    "index.html": "c13bcd3cf51799f2461009ad65caf0eedca9098346f4b4752267250ee1ec6641",
+    "sw.js": "da3a0f05de3a340c7e5dc6417f56f1c1da56288faa7f5144d81c123b1497e45d",
+    "人力资源管理系统开发架构.html": "7476130ea19c5317b73befc3955610f33c81b425525f1b5867db0faf8b2efa6b",
+    "js/org.js": "addf0e5a8b05b8cb3c1163832e7932642c83e0d9d34e8aa52210b888a3697dae"
+  },
+  "after": {
+    "css/style.css": "8a190829784b0eae1efe8abcc5377fe2743814f5af1be35221f3dba881cc59c0",
+    "css/workbench.css": "38324a4372df3a6bc6353801ff65aabca8ae2991f284d02d218bf5443c005e5c",
+    "js/auth.js": "fc015a3575ab07ae94b704e5541336fbf1e01929f0311f18d5de6601a404c9a9",
+    "js/store.js": "c380b02276c2dc00937d91e6b4752cedecda046e619b2c5402fabc8c4e69a4ad",
+    "js/app.js": "69819f3eb482063aa32180e523eee83aa53521f53c1fff7da60b15c2005f36fb",
+    "js/workbench.js": "d0161bd454b5a2610092ff59a0bf9b62b3b6e6c6fe463a3cbc1ff5571c1ebd6e",
+    "status.html": "9730450684147203f7fcabf921f5561d046ea641fc84aeb82e3ced4d097e254e",
+    "index.html": "746fbdd8d86de96e24cb2af7474fc1bb0e62db4cfcce9270dfed77119aabbc04",
+    "sw.js": "6044d0f9a4ff0abfc0ab831f410c4a7501db4cebf153bbc50992241d1c9dfed9",
+    "人力资源管理系统开发架构.html": "620cb9abbb901b968bf4c3ec1e9f1c36baf07d1e108e85470cf6816818b74d8a"
+  },
+  "generatorSha256": "ccfde7d3de4a2e92fb1dfe341daaba00864ac922fe7eb3df42a6732eafee0657",
+  "patched": {
+    "js/store.js": {
+      "beforeSha256": "7460e2caff3edd6cdfde3aa27b073330f79746c57f0bc1c1de9e227018cf4d3c",
+      "afterSha256": "c380b02276c2dc00937d91e6b4752cedecda046e619b2c5402fabc8c4e69a4ad",
+      "patches": [
+        {
+          "old": "  addDepartment(d) { var depts = this.getDepartments(); if(depts.indexOf(d)<0){depts.push(d);this.set(\"departments\",depts);} },\n  getOrgStructure() { return this.get(\"org_structure\") || {id:1,name:\"示例组织\",type:\"company\",children:[]}; },\n  saveOrgStructure(t) { this.set(\"org_structure\", t); },\n  getOrgEmployeeCounts() { var c=Object.create(null);this.getEmployees().forEach(function(e){if(e.department)c[e.department]=(c[e.department]||0)+1;});return c; },\n  getEmployeesByDepartment(d){return this.getEmployees().filter(function(e){return e.department===d;});},\n  _findNodeById(t,i){if(t.id===i)return t;if(t.children){for(var j=0;j<t.children.length;j++){var f=this._findNodeById(t.children[j],i);if(f)return f;}}return null;},\n  _findParent(t,i){if(!t.children)return null;for(var j=0;j<t.children.length;j++){if(t.children[j].id===i)return t;var f=this._findParent(t.children[j],i);if(f)return f;}return null;},\n  getOrgStructure() { return this.get(\"org_structure\") || {id:1,name:\"示例组织\",type:\"company\",children:[]}; },\n  getOrgStructure() { return this.get(\"org_structure\") || {id:1,name:\"示例组织\",type:\"company\",children:[]}; },\n  getOrgStructure() { return this.get(\"org_structure\") || {id:1,name:\"示例组织\",type:\"company\",children:[]}; },\n\n",
+          "new": "  addDepartment(d) { var depts = this.getDepartments(); if(depts.indexOf(d)<0){depts.push(d);this.set(\"departments\",depts);} },\n  getEmployeesByDepartment(d){return this.getEmployees().filter(function(e){return e.department===d;});},\n  // 旧档案同步时保留原组织树，避免保存人员资料时覆盖历史数据。\n  getOrgStructure() { return this.get(\"org_structure\") || {id:1,name:\"示例组织\",type:\"company\",children:[]}; },\n\n"
+        }
+      ]
+    }
+  }
+}
